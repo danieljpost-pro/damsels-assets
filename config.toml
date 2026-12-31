@@ -15,7 +15,6 @@ build_search_index = false
 
 # Markdown settings
 [markdown]
-highlight_code = false
 smart_punctuation = true
 
 # Slugification

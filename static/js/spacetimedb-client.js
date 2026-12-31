@@ -276,6 +276,8 @@ export class SpacetimeDBClient {
             this.handleInitialSubscription(message.InitialSubscription);
         } else if (message.TransactionUpdate) {
             this.handleTransactionUpdate(message.TransactionUpdate);
+        } else if (message.TransactionUpdateLight) {
+            this.handleTransactionUpdateLight(message.TransactionUpdateLight);
         } else if (message.SubscriptionUpdate) {
             this.handleSubscriptionUpdate(message.SubscriptionUpdate);
         } else {
@@ -337,6 +339,15 @@ export class SpacetimeDBClient {
             }
             this.notifyRoomMembersUpdate();
         }
+    }
+    
+    // SpacetimeDB 2.x modules send this instead of TransactionUpdate.
+    handleTransactionUpdateLight(data) {
+        const tables = data.update?.tables || [];
+        for (const tableUpdate of tables) {
+            this.applyTableUpdate(tableUpdate);
+        }
+        this.notifyRoomMembersUpdate();
     }
     
     handleSubscriptionUpdate(data) {
