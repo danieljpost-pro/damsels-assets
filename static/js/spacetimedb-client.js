@@ -15,6 +15,7 @@ const SOURCES = {
     general_activity: 'activity',
     adult_activity: 'activity',
     my_user: 'user',
+    my_parent_account: 'parent_account',
     my_user_category_preference: 'user_category_preference',
     my_player_activity: 'player_activity',
     my_unlocked_activity: 'player_unlocked_activity',
@@ -25,9 +26,14 @@ const SOURCES = {
     visible_room: 'room',
     visible_room_member: 'room_member',
     visible_room_activity: 'room_activity',
+    visible_room_timer: 'room_timer',
+    visible_room_without_dice: 'room_without_dice',
     visible_activity_participant: 'activity_participant',
     room_available_activity: 'room_available_activity',
 };
+
+/** In the order of the game server's `PlayerRole`. */
+const ROLES = ['Top', 'Bottom', 'Observer', 'Photographer', 'Parent', 'Child'];
 
 export class SpacetimeDBClient {
     constructor(config) {
@@ -43,6 +49,7 @@ export class SpacetimeDBClient {
         this.maxReconnectDelay = 30000;
         this.connectTimeout = 10000;
         this.hasConnected = false;  // Since this page loaded
+        this.clockOffset = 0;  // Milliseconds that the server's clock is ahead of ours
         this.isReconnecting = false;
         
         // Client cache - mirrors subscribed tables
@@ -56,6 +63,8 @@ export class SpacetimeDBClient {
         this.onActivitiesUpdate = null;
         this.onUnlockedActivitiesUpdate = null;
         this.onRoomActivityUpdate = null;
+        this.onRoomTimerUpdate = null;
+        this.onRoomDiceUpdate = null;
         this.onRoomAvailableActivitiesUpdate = null;  // Called when room-compatible activities change
         this.onPreferencesUpdate = null;
         this.onCategoriesLoaded = null;
@@ -133,7 +142,9 @@ export class SpacetimeDBClient {
             signal: AbortSignal.timeout(this.connectTimeout),
         });
         if (!response.ok) throw new Error('Cannot reach the server');
-        return (await response.json()).args;
+        const answer = await response.json();
+        if (answer.now) this.clockOffset = answer.now - Date.now();
+        return answer.args;
     }
     
     /**
@@ -471,6 +482,12 @@ export class SpacetimeDBClient {
         if (any('room_activity', 'activity_participant')) {
             this.notifyRoomActivityUpdate();
         }
+        if (any('room_without_dice') && this.onRoomDiceUpdate) {
+            this.onRoomDiceUpdate();
+        }
+        if (any('room_timer') && this.onRoomTimerUpdate) {
+            this.onRoomTimerUpdate();
+        }
         if (any('user_category_preference', 'player_category_preference')) {
             this.notifyPreferencesUpdate();
         }
@@ -599,6 +616,12 @@ export class SpacetimeDBClient {
                     return { id: row.id, username: row.username, isAdmin: this.parseVariant(row.role, ['Player', 'Admin']) === 'Admin' };
                 case 'player':
                     return { id: row.id, username: row.username, xp: row.xp, createdAt: unwrap(row.created_at), isMine: row.is_mine };
+                case 'parent_account':
+                    return { id: row.user_id };
+                case 'room_without_dice':
+                    return { id: row.room_id };
+                case 'room_timer':
+                    return { id: row.room_id, startedAt: unwrap(row.started_at), endsAt: unwrap(row.ends_at) };
                 case 'room_available_activity':
                     return { id: `${row.room_id}:${row.activity_id}`, roomId: row.room_id, activityId: row.activity_id };
                 case 'room':
@@ -644,6 +667,11 @@ export class SpacetimeDBClient {
                 return { id: unwrap(row[0]), username: unwrap(row[1]), isAdmin: this.parseVariant(row[2], ['Player', 'Admin']) === 'Admin' };
             case 'player':
                 return { id: unwrap(row[0]), username: unwrap(row[1]), xp: unwrap(row[2]), createdAt: unwrap(row[3]), isMine: unwrap(row[4]) };
+            case 'parent_account':
+            case 'room_without_dice':
+                return { id: unwrap(row[0]) };
+            case 'room_timer':
+                return { id: unwrap(row[0]), startedAt: unwrap(row[1]), endsAt: unwrap(row[2]) };
             case 'room_available_activity':
                 return { id: `${row[0]}:${row[1]}`, roomId: unwrap(row[0]), activityId: unwrap(row[1]) };
             case 'room':
@@ -767,12 +795,12 @@ export class SpacetimeDBClient {
         if (Array.isArray(roleValue)) {
             const index = roleValue[0];
             if (typeof index === 'number') {
-                return ['Top', 'Bottom', 'Observer', 'Photographer'][index] || 'Observer';
+                return ROLES[index] || 'Observer';
             }
             return 'Observer';
         }
         if (typeof roleValue === 'object' && roleValue !== null) return Object.keys(roleValue)[0] || 'Observer';
-        if (typeof roleValue === 'number') return ['Top', 'Bottom', 'Observer', 'Photographer'][roleValue] || 'Observer';
+        if (typeof roleValue === 'number') return ROLES[roleValue] || 'Observer';
         return roleValue || 'Observer';
     }
     
@@ -1255,6 +1283,43 @@ export class SpacetimeDBClient {
      */
     async completeRoomActivity(playerId, roomId) {
         return await this.callReducer('complete_room_activity', [playerId, roomId]);
+    }
+    
+    /** Whether the signed-in user may take the Parent role. */
+    isParentAccount() {
+        return this.cache.parent_account.size > 0;
+    }
+    
+    /**
+     * The room's countdown in milliseconds: how long it is and how much is
+     * left by the server's clock. Null if no timer is set.
+     */
+    getRoomTimer(roomId) {
+        const timer = this.cache.room_timer.get(roomId);
+        if (!timer) return null;
+        const [startedAt, endsAt] = [timer.startedAt, timer.endsAt].map(micros => Number(micros) / 1000);
+        const total = endsAt - startedAt;
+        // The clocks are compared to within one answer's travel time, so just
+        // after the start there can seem to be slightly more left than there was
+        const left = Math.min(total, Math.max(0, endsAt - Date.now() - this.clockOffset));
+        return { total, left };
+    }
+    
+    /** Whether "Choose For Me" works in this room. */
+    isDiceOn(roomId) {
+        return !this.cache.room_without_dice.has(roomId);
+    }
+    
+    async setRoomDice(playerId, roomId, enabled) {
+        return await this.callReducer('set_room_dice', [playerId, roomId, enabled]);
+    }
+    
+    async setRoomTimer(playerId, roomId, seconds) {
+        return await this.callReducer('set_room_timer', [playerId, roomId, seconds]);
+    }
+    
+    async clearRoomTimer(playerId, roomId) {
+        return await this.callReducer('clear_room_timer', [playerId, roomId]);
     }
     
     /**

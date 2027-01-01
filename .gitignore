@@ -1,5 +1,6 @@
 # Zola build output
 /build/
+/build-chores/
 /public/
 
 # IDE

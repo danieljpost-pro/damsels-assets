@@ -6,22 +6,26 @@
  */
 
 import { SpacetimeDBClient } from './spacetimedb-client.js';
+import { createRoomTimer } from './timer.js';
 import { createVideoEmbed } from './video.js';
 
 // =============================================================================
 // Configuration
 // =============================================================================
 
+// Each site's pages name the game they belong to
+const { module, defaultTheme } = document.body.dataset;
+
 const CONFIG = {
     // The proxy that serves this page also leads to the game server
     spacetimedb: {
         host: '',
         wsHost: `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`,
-        module: 'damsels',
+        module,
     },
     storage: {
-        username: 'damsels_username',
-        playerId: 'damsels_player_id',
+        username: `${module}_username`,
+        playerId: `${module}_player_id`,
     },
 };
 
@@ -177,6 +181,10 @@ const elements = {
     btnStartActivity: document.getElementById('btn-start-activity'),
     btnGoBack: document.getElementById('btn-go-back'),
     btnCompleteActivity: document.getElementById('btn-complete-activity'),
+    askParent: document.getElementById('ask-parent'),
+    diceSwitch: document.getElementById('dice-switch'),
+    diceSwitchBox: document.getElementById('dice-switch-box'),
+    activityRating: document.getElementById('activity-rating'),
     btnCancelActivity: document.getElementById('btn-cancel-activity'),
     btnBackToLobby: document.getElementById('btn-back-to-lobby'),
     btnNotWanted: document.getElementById('btn-not-wanted'),
@@ -188,9 +196,43 @@ const elements = {
 
 const client = new SpacetimeDBClient(CONFIG.spacetimedb);
 
+// On a site with parents only they can complete activities. They earn nothing
+const hasParents = Boolean(document.querySelector('.role-card[data-role="Parent"]'));
+
+function isParent() {
+    return state.roomMembers.some(m => m.playerId === state.player?.id && m.role === 'Parent');
+}
+
+const isInRoom = () => state.currentRoom && ['lobby', 'activity'].includes(state.currentStep);
+const roomTimer = createRoomTimer({
+    getTimer: () => (isInRoom() ? client.getRoomTimer(state.currentRoom.id) : null),
+    canSet: () => Boolean(isInRoom() && isParent()),
+    set: seconds => client.setRoomTimer(state.player.id, state.currentRoom.id, seconds),
+    stop: () => client.clearRoomTimer(state.player.id, state.currentRoom.id),
+});
+
 // =============================================================================
 // UI Helpers
 // =============================================================================
+
+/** Offer the dice, unless a parent turned them off, and the switch to parents. */
+function drawDice() {
+    const isOn = !state.currentRoom || client.isDiceOn(state.currentRoom.id);
+    elements.btnChooseForMe?.classList.toggle('hidden', !isOn);
+    elements.diceSwitch?.classList.toggle('hidden', !isParent());
+    if (elements.diceSwitchBox) elements.diceSwitchBox.checked = isOn;
+}
+
+function drawParentControls() {
+    roomTimer.draw();
+    drawDice();
+}
+
+async function handleDiceSwitch() {
+    const result = await client.setRoomDice(state.player.id, state.currentRoom.id, elements.diceSwitchBox.checked);
+    if (!result.ok) alert('Failed to change this: ' + result.error);
+    drawDice();
+}
 
 function showStep(stepName) {
     state.currentStep = stepName;
@@ -214,6 +256,11 @@ function showStep(stepName) {
             if (isActive) el.classList.remove('hidden');
         }
     });
+    // The server turns everyone else away. This only saves them the attempt
+    elements.roleCards?.forEach(card => {
+        card.classList.toggle('hidden', card.dataset.role === 'Parent' && !client.isParentAccount());
+    });
+    drawParentControls();
 }
 window.showStep = showStep;
 
@@ -341,7 +388,11 @@ function renderRoomAvailableActivities() {
     }
     
     if (activities.length === 0) {
-        const memberCount = state.roomMembers.length;
+        const memberCount = takingPart().length;
+        if (memberCount === 0 && state.roomMembers.length > 0) {
+            container.innerHTML = '<p class="lobby__empty">Waiting for a child to join.</p>';
+            return;
+        }
         container.innerHTML = `
             <p class="lobby__empty">
                 No activities available for all ${memberCount} room members yet.<br>
@@ -361,7 +412,7 @@ function renderRoomAvailableActivities() {
     
     container.innerHTML = `
         <div class="room-activities-header">
-            <span class="room-activities-badge">${activities.length} activities for all ${state.roomMembers.length} members</span>
+            <span class="room-activities-badge">${activities.length} activities for all ${takingPart().length} members</span>
         </div>
     ` + Object.entries(byCategory).map(([category, catActivities]) => `
         <div class="activity-category">
@@ -411,10 +462,16 @@ async function dismissNewActivities() {
 // Activity Detail Functions
 // =============================================================================
 
+/** The room members whose XP counts. */
+function takingPart() {
+    return state.roomMembers.filter(m => m.role !== 'Parent');
+}
+
 /**
  * What the current player would earn. Repeats earn nothing.
  */
 function xpOffer(activity) {
+    if (hasParents && !activity.xpReward) return '🎁 Reward';
     return client.hasCompletedActivity(state.player?.id, activity.id)
         ? 'Already done, no XP'
         : `+${activity.xpReward || 0} XP`;
@@ -490,13 +547,20 @@ function updateActivityActionButtons(status) {
         elements.activityActionsViewing?.classList.remove('hidden');
     } else if (status === 'InProgress') {
         elements.activityActionsProgress?.classList.remove('hidden');
+        const canComplete = !hasParents || isParent();
+        elements.btnCompleteActivity?.classList.toggle('hidden', !canComplete);
+        elements.askParent?.classList.toggle('hidden', canComplete);
         updateParticipantsList();
     } else if (status === 'Completed') {
         elements.activityCompletion?.classList.remove('hidden');
         if (elements.activityXpEarned) {
             const own = state.currentRoomActivity?.participants?.find(p => p.playerId === state.player?.id);
             elements.activityXpEarned.querySelector('.xp-earned-value').textContent = 
-                own?.xpEarned ? `+${own.xpEarned} XP earned!` : 'No XP this time';
+                own?.xpEarned ? `+${own.xpEarned} XP earned!`
+                    : own?.role === 'Parent' ? 'Checked. Thank you!'
+                    : hasParents && state.currentRoomActivity?.activity?.xpReward === 0 ? 'Enjoy your reward!'
+                    : 'No XP this time';
+            elements.activityRating?.classList.toggle('hidden', own?.role === 'Parent');
         }
     }
 }
@@ -803,8 +867,8 @@ async function selectPlayer(playerId) {
 // =============================================================================
 
 function getRoleIcon(role) {
-    const icons = { 'Top': '👑', 'Bottom': '🌹', 'Observer': '👁', 'Photographer': '📸' };
-    return icons[role] || '👤';
+    const card = Array.from(elements.roleCards).find(c => c.dataset.role === role);
+    return card?.querySelector('.role-card__icon').textContent || '👤';
 }
 
 function renderRoomMembers() {
@@ -825,7 +889,7 @@ function renderRoomMembers() {
                     <span class="player-card__name">${escapeHtml(member.username)}</span>
                     <span class="player-card__meta">
                         <span class="player-card__role">${member.role}</span>
-                        <span class="player-card__xp">${member.xp || 0} XP</span>
+                        ${member.role === 'Parent' ? '' : `<span class="player-card__xp">${member.xp || 0} XP</span>`}
                     </span>
                 </div>
             </div>
@@ -1323,8 +1387,12 @@ async function init() {
                         renderRoomMembers();
                     }
                 }
+                drawParentControls();
             }
         };
+        
+        client.onRoomTimerUpdate = () => roomTimer.draw();
+        client.onRoomDiceUpdate = drawDice;
         
         client.onUnlockedActivitiesUpdate = ({ new: newActivities }) => {
             updateNewActivitiesToast(newActivities);
@@ -1434,6 +1502,7 @@ function setupEventListeners() {
     elements.btnCloseRoom?.addEventListener('click', handleCloseRoom);
     elements.btnDismissNew?.addEventListener('click', dismissNewActivities);
     elements.btnChooseForMe?.addEventListener('click', handleChooseForMe);
+    elements.diceSwitchBox?.addEventListener('change', handleDiceSwitch);
     
     // Activity Detail
     elements.btnStartActivity?.addEventListener('click', handleStartActivity);
@@ -1541,7 +1610,7 @@ function toggleTheme() {
 function initTheme() {
     const savedTheme = localStorage.getItem('theme');
     const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
-    const isLight = savedTheme ? savedTheme === 'light' : !prefersDark;
+    const isLight = (savedTheme || defaultTheme || (prefersDark ? 'dark' : 'light')) === 'light';
     
     document.body.classList.toggle('light-mode', isLight);
     if (elements.themeToggle) {

@@ -54,10 +54,15 @@ export function usersTab({ client }) {
         const setSuspended = suspended => client.run('admin_set_suspended', user.id, suspended);
         const setRole = role => client.run('admin_set_role', user.id, { [role]: [] });
         return h('tr', {},
-            h('th', { scope: 'row' }, user.username, user.admin && badge('Admin', 'admin'), user.suspended && badge('Suspended', 'suspended')),
+            h('th', { scope: 'row' }, user.username, user.admin && badge('Admin', 'admin'), user.parent && badge('Parent', 'admin'), user.suspended && badge('Suspended', 'suspended')),
             h('td', {}, dateTime(user.created)),
             h('td', {}, dateTime(user.last_seen)),
             h('td', { className: 'admin-table__actions' },
+                client.rows('settings').length > 0 && (user.parent
+                    ? button('Remove parent', () => act(change(() => client.run('admin_set_parent', user.id, false), `${user.username} is no longer a parent`)))
+                    : button('Make parent', () => askFirst(
+                        `Make ${user.username} a parent?`, 'Parents can complete activities, which gives children their XP, and set timers.', 'Make parent',
+                        change(() => client.run('admin_set_parent', user.id, true), `${user.username} is now a parent`)))),
                 button('Reset password', () => askFirst(
                     `Reset the password of ${user.username}?`, 'They get a new random password and are signed out at once.', 'Reset password',
                     async () => showPassword(user.username, (await client.api(`/users/${user.id}/password`, { method: 'POST' })).password),

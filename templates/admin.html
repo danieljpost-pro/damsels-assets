@@ -2,6 +2,10 @@
 
 {% block title %}{{ config.title }} - Admin{% endblock %}
 
+{# All sites share one admin page, with the same look #}
+{% block style %}<link rel="stylesheet" href="{{ get_url(path='main.css', cachebust=true) }}">{% endblock %}
+{% block fonts %}https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600&family=Fira+Code:wght@400&display=swap{% endblock %}
+
 {% block head %}
     <meta name="robots" content="noindex">
     <link rel="stylesheet" href="{{ get_url(path='admin.css', cachebust=true) }}">

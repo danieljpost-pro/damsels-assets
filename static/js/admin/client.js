@@ -14,6 +14,7 @@ const SOURCES = {
     admin_equipment: 'equipment',
     admin_activity_equipment: 'activity_equipment',
     admin_activity_stats: 'activity_stats',
+    admin_settings: 'settings',
     admin_site: 'site',
     admin_history: 'history',
 };
@@ -27,6 +28,7 @@ const COLUMNS = {
     equipment: { id: value, name: value, description: option },
     activity_equipment: { id: value, activity_id: value, equipment_id: value, notes: option },
     activity_stats: { activity_id: value, completed: value },
+    settings: { id: value, roles: value, xp_ttl_seconds: option },
     site: { domain: value, adult: value },
     history: { id: value, at: time, admin: value, action: value, detail: value },
 };

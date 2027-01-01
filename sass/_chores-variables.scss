@@ -1,0 +1,29 @@
+// Colours, fonts and sizes of the Chores site. It only has a light look
+$color-bg: #eaf6ff;
+$color-surface: #ffffff;
+$color-surface-elevated: #f4faff;
+$color-border: #bcdcf2;
+$color-border-hover: #7fbce6;
+$color-text: #17324d;
+$color-text-muted: #47647f;
+$color-accent: #b8430a;
+$color-accent-hover: #98360a;
+$color-accent-glow: rgba(184, 67, 10, 0.14);
+$color-error: #b3261e;
+$color-success: #1b7a43;
+
+// The same again, for the rules that were copied from Damsels
+$light-bg: #eaf6ff;
+$light-surface: #ffffff;
+$light-surface-elevated: #f4faff;
+$light-border: #bcdcf2;
+$light-text: #17324d;
+$light-text-muted: #47647f;
+
+$font-display: 'Baloo 2', 'Trebuchet MS', sans-serif;
+$font-mono: 'Nunito', 'Segoe UI', sans-serif;
+
+$radius: 14px;
+$radius-lg: 22px;
+$transition: 0.2s ease;
+$transition-slow: 0.4s ease;
