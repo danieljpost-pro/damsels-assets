@@ -25,6 +25,9 @@ anchors = "on"
 
 # Extra configuration
 [extra]
+# Matches the release tag
+version = "0.2.0"
+
 # Shows a list of the available activities in the lobby, for debugging
 # Set to false for production builds
 dev_mode = true
