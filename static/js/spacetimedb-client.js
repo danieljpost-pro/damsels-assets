@@ -824,6 +824,18 @@ export class SpacetimeDBClient {
     }
     
     /**
+     * Whether one of the user's own players has already done an activity.
+     */
+    hasCompletedActivity(playerId, activityId) {
+        for (const pa of this.cache.player_activity.values()) {
+            if (pa.playerId === playerId && pa.activityId === activityId) {
+                return pa.status === 'Completed';
+            }
+        }
+        return false;
+    }
+    
+    /**
      * Get activities available to ALL players in a room.
      *
      * The server works this out, and "Choose for me" picks from the same list.

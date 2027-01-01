@@ -381,7 +381,7 @@ function renderRoomAvailableActivities() {
                             </div>
                             <p class="activity-card__desc">${escapeHtml(activity.description)}</p>
                             <div class="activity-card__footer">
-                                <span class="activity-card__xp">+${activity.xpReward} XP</span>
+                                <span class="activity-card__xp">${xpOffer(activity)}</span>
                             </div>
                         </div>
                     `;
@@ -452,6 +452,15 @@ function createVideoEmbed(videoUrl) {
 // Activity Detail Functions
 // =============================================================================
 
+/**
+ * What the current player would earn. Repeats earn nothing.
+ */
+function xpOffer(activity) {
+    return client.hasCompletedActivity(state.player?.id, activity.id)
+        ? 'Already done, no XP'
+        : `+${activity.xpReward || 0} XP`;
+}
+
 function showActivityDetail(activity, roomActivity) {
     if (!activity) return;
     
@@ -500,7 +509,10 @@ function showActivityDetail(activity, roomActivity) {
     
     // XP reward
     if (elements.activityXpReward) {
-        elements.activityXpReward.querySelector('.xp-value').textContent = `+${activity.xpReward || 0} XP`;
+        // Once completed, the completion screen says what was earned
+        const isCompleted = roomActivity?.status === 'Completed';
+        elements.activityXpReward.classList.toggle('hidden', isCompleted);
+        elements.activityXpReward.querySelector('.xp-value').textContent = xpOffer(activity);
     }
     
     // Show appropriate action buttons based on status
@@ -522,9 +534,10 @@ function updateActivityActionButtons(status) {
         updateParticipantsList();
     } else if (status === 'Completed') {
         elements.activityCompletion?.classList.remove('hidden');
-        if (state.currentRoomActivity?.activity?.xpReward && elements.activityXpEarned) {
+        if (elements.activityXpEarned) {
+            const own = state.currentRoomActivity?.participants?.find(p => p.playerId === state.player?.id);
             elements.activityXpEarned.querySelector('.xp-earned-value').textContent = 
-                `+${state.currentRoomActivity.activity.xpReward} XP earned!`;
+                own?.xpEarned ? `+${own.xpEarned} XP earned!` : 'No XP this time';
         }
     }
 }
