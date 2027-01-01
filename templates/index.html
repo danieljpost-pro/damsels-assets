@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}{{ config.title }} - Enter the Realm{% endblock %}
+{% block title %}{{ config.extra.window_title }}{% endblock %}
 
 {% block content %}
 <!-- Hamburger Menu -->
@@ -37,7 +37,7 @@
 <main class="welcome">
     <div class="welcome__container">
         <h1 class="welcome__title">{{ config.title }}</h1>
-        <p class="welcome__tagline">{{ section.content | safe }}</p>
+        <p class="welcome__tagline">{{ config.extra.tagline }}</p>
         
         <!-- Step 1: Login/Register -->
         <section id="step-login" class="step step--active">
@@ -149,7 +149,7 @@
             
             <div class="room-options">
                 <button class="room-option" id="btn-create-room">
-                    <span class="room-option__icon">⚔</span>
+                    <span class="room-option__icon">{{ config.extra.create_room_icon }}</span>
                     <span class="room-option__title">Create Room</span>
                     <span class="room-option__desc">Start a new session</span>
                 </button>
@@ -216,33 +216,35 @@
             </div>
             
             <div class="role-grid">
-                <button class="role-card" data-role="Top">
-                    <span class="role-card__icon">👑</span>
-                    <span class="role-card__name">Top</span>
-                    <span class="role-card__desc">Lead the encounter</span>
+                {% for choice in config.extra.roles %}
+                <button class="role-card" data-role="{{ choice.role }}">
+                    <span class="role-card__icon">{{ choice.icon }}</span>
+                    <span class="role-card__name">{{ choice.role }}</span>
+                    <span class="role-card__desc">{{ choice.text }}</span>
                 </button>
-                
-                <button class="role-card" data-role="Bottom">
-                    <span class="role-card__icon">🌹</span>
-                    <span class="role-card__name">Bottom</span>
-                    <span class="role-card__desc">Surrender control</span>
-                </button>
-                
-                <button class="role-card" data-role="Observer">
-                    <span class="role-card__icon">👁</span>
-                    <span class="role-card__name">Observer</span>
-                    <span class="role-card__desc">Watch in silence</span>
-                </button>
-                
-                <button class="role-card" data-role="Photographer">
-                    <span class="role-card__icon">📸</span>
-                    <span class="role-card__name">Photographer</span>
-                    <span class="role-card__desc">Document the moment</span>
-                </button>
+                {% endfor %}
             </div>
             
             <div class="login-form__error" id="role-error"></div>
         </section>
+        
+        <!-- Countdown that a parent set, shown in the lobby and during activities -->
+        <section class="room-timer hidden" id="room-timer" aria-label="Timer">
+            <span class="room-timer__clock" id="room-timer-clock" role="timer"></span>
+            <div class="room-timer__bar"><div class="room-timer__left" id="room-timer-left"></div></div>
+            <span class="room-timer__done" id="room-timer-done" role="status"></span>
+        </section>
+        <form class="room-timer-form hidden" id="room-timer-form">
+            <span class="room-timer-form__label">Set a timer</span>
+            <button type="button" class="btn btn--secondary" data-minutes="5">5 min</button>
+            <button type="button" class="btn btn--secondary" data-minutes="10">10 min</button>
+            <button type="button" class="btn btn--secondary" data-minutes="20">20 min</button>
+            <button type="button" class="btn btn--secondary" data-minutes="30">30 min</button>
+            <input type="number" class="login-form__input room-timer-form__minutes" id="room-timer-minutes" min="1" max="1440" step="1" placeholder="Minutes" aria-label="Minutes" required>
+            <button type="submit" class="btn btn--primary">Start</button>
+            <button type="button" class="btn btn--secondary hidden" id="room-timer-stop">Stop timer</button>
+            <p class="login-form__error" id="room-timer-error" role="alert"></p>
+        </form>
         
         <!-- Step 5: Room Lobby -->
         <section id="step-lobby" class="step">
@@ -277,6 +279,11 @@
                         <span class="btn-dice-roll__icon">🎲</span>
                         <span class="btn-dice-roll__text">Choose For Me</span>
                     </button>
+                    
+                    <label class="dice-switch hidden" id="dice-switch">
+                        <input type="checkbox" id="dice-switch-box" checked>
+                        Children can roll the dice
+                    </label>
                     
                     <!-- New Activities Toast -->
                     <div class="new-activities-toast hidden" id="new-activities-toast">
@@ -384,6 +391,7 @@
                     <button class="activity-detail__btn activity-detail__btn--success" id="btn-complete-activity">
                         ✅ Completed This Activity
                     </button>
+                    <p class="activity-detail__ask-parent hidden" id="ask-parent">🦉 All done? Ask a parent to check this.</p>
                     <button class="activity-detail__btn activity-detail__btn--danger" id="btn-cancel-activity">
                         ✕ Cancel
                     </button>
@@ -399,7 +407,7 @@
                         <span class="xp-earned-icon">⭐</span>
                         <span class="xp-earned-value">+0 XP earned!</span>
                     </div>
-                    <div class="activity-detail__rating">
+                    <div class="activity-detail__rating" id="activity-rating">
                         <span class="rating-label">Rate this activity:</span>
                         <div class="rating-stars" id="rating-stars">
                             <button class="rating-star" data-rating="1">★</button>
@@ -438,7 +446,7 @@
                 <!-- Category checkboxes will be inserted here -->
             </div>
             <div class="preferences-modal__info">
-                <p>🔒 Categories marked 18+ contain adult-oriented content.</p>
+                {% if config.extra.adult_note %}<p>🔒 Categories marked 18+ contain adult-oriented content.</p>{% endif %}
                 <p>✨ Changes are saved automatically.</p>
             </div>
         </div>

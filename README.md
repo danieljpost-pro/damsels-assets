@@ -2,6 +2,22 @@
 
 A single-page web application serving the **Damsels** real-time multiplayer game UI, built with [Zola](https://www.getzola.org/) (Rust-based static site generator) and vanilla JavaScript.
 
+## Two Sites
+
+These files make two sites: Damsels and Chores. What differs is in their Zola
+configuration: the title, the words on the page, the roles, the database and the
+stylesheet.
+
+| | Damsels | Chores |
+|---|---|---|
+| Configuration | `config.toml` | `config.chores.toml` |
+| Stylesheet | `sass/main.scss` | `sass/chores.scss`, which began as a copy and is changed on its own |
+| Development | `zola serve` | `zola --config config.chores.toml serve --port 1112` |
+| Build | `zola build` | `zola --config config.chores.toml build` |
+
+What only parents and children see (the timer, the dice switch, "Ask a parent to
+check this") is in the shared template and stays hidden in rooms without a parent.
+
 ## UI Flow Overview
 
 The application guides users through a multi-step authentication and room-joining flow:
@@ -187,9 +203,10 @@ Available in the top-right corner on all screens:
 
 ```
 damsels-assets/
-├── config.toml              # Zola configuration
+├── config.toml              # Damsels: words, roles, stylesheet
+├── config.chores.toml       # Chores: the same
 ├── content/
-│   ├── _index.md            # Homepage content/tagline
+│   ├── _index.md            # Homepage
 │   └── admin.md             # Admin page
 ├── templates/
 │   ├── base.html            # Base layout (fonts, CSS)
@@ -198,12 +215,15 @@ damsels-assets/
 ├── sass/
 │   ├── _variables.scss      # Shared colours, fonts and sizes
 │   ├── main.scss            # The game (dark/light themes)
+│   ├── _chores-variables.scss # Colours, fonts and sizes of Chores
+│   ├── chores.scss          # The Chores site
 │   └── admin.scss           # The admin page
 ├── static/
 │   ├── favicon.ico
 │   └── js/
 │       ├── app.js               # Main application logic
 │       ├── spacetimedb-client.js # SpacetimeDB WebSocket/HTTP client
+│       ├── timer.js             # The room's countdown
 │       ├── video.js             # Turns a video link into a player
 │       └── admin/               # Admin page, one file per section
 └── build/                   # Generated output (gitignored)
@@ -352,7 +372,8 @@ When `dev_mode = true` in `config.toml`:
 |---------|--------------|
 | Activity levels | How busy the game is and how the server copes, over the last 1 to 24 hours |
 | Activities, Categories, Equipment | The catalogue, including video links (YouTube, Vimeo, or a video file) |
-| Users, Rooms | Reset a password, suspend, make admin; close a room |
+| Users, Rooms | Reset a password, suspend, make admin, make parent; close a room |
+| Settings | How long XP lasts. Only on sites where XP expires |
 | Domains | Adult mode for each domain |
 | Backups | Make, download, restore, delete |
 | History | Who changed what |

@@ -26,9 +26,43 @@ anchors = "on"
 # Extra configuration
 [extra]
 # Matches the release tag
-version = "0.2.0"
+version = "0.3.0"
 
 # Shows a list of the available activities in the lobby, for debugging
 # Set to false for production builds
 dev_mode = true
 
+# The game's database, as named in the proxy's settings
+module = "damsels"
+stylesheet = "main.css"
+fonts = "https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600&family=Fira+Code:wght@400&display=swap"
+# Used until a visitor picks one: "light", "dark" or "" for what their device prefers
+default_theme = ""
+
+# Words on the page
+window_title = "Damsels - Enter the Realm"
+tagline = "Enter Our Realm."
+create_room_icon = "⚔"
+# Explains the 18+ mark in the preferences
+adult_note = true
+
+# Roles to choose from in a room. The game server decides which ones it accepts
+[[extra.roles]]
+role = "Top"
+icon = "👑"
+text = "Lead the encounter"
+
+[[extra.roles]]
+role = "Bottom"
+icon = "🌹"
+text = "Surrender control"
+
+[[extra.roles]]
+role = "Observer"
+icon = "👁"
+text = "Watch in silence"
+
+[[extra.roles]]
+role = "Photographer"
+icon = "📸"
+text = "Document the moment"

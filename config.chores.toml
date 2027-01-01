@@ -1,0 +1,58 @@
+# Chores - Zola Configuration, used with `zola --config config.chores.toml`
+# =======================================================================
+
+base_url = "https://chores.example.com"
+title = "Chores"
+description = "Do chores, earn XP, unlock rewards"
+
+# Build output directory
+output_dir = "build-chores"
+
+# Compilation settings
+compile_sass = true
+minify_html = true
+build_search_index = false
+
+# Markdown settings
+[markdown]
+smart_punctuation = true
+
+# Slugification
+[slugify]
+paths = "on"
+taxonomies = "on"
+anchors = "on"
+
+# Extra configuration
+[extra]
+# Matches the release tag
+version = "0.3.0"
+
+# Shows a list of the available activities in the lobby, for debugging
+# Set to false for production builds
+dev_mode = false
+
+# The game's database, as named in the proxy's settings
+module = "chores"
+stylesheet = "chores.css"
+fonts = "https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Nunito:wght@400;700&display=swap"
+# Used until a visitor picks one: "light", "dark" or "" for what their device prefers
+default_theme = "light"
+
+# Words on the page
+window_title = "Let's Do Chores"
+tagline = "Let's Do Chores"
+create_room_icon = "🏠"
+# Explains the 18+ mark in the preferences
+adult_note = false
+
+# Roles to choose from in a room. The game server decides which ones it accepts
+[[extra.roles]]
+role = "Parent"
+icon = "🦉"
+text = "Check the work and set the timer"
+
+[[extra.roles]]
+role = "Child"
+icon = "🚀"
+text = "Do chores and earn XP"

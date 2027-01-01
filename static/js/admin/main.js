@@ -14,6 +14,7 @@ import { equipmentTab } from './equipment.js';
 import { historyTab } from './history.js';
 import { levelsTab } from './levels.js';
 import { roomsTab, usersTab } from './people.js';
+import { settingsTab } from './settings.js';
 import { h } from './ui.js';
 
 const TABS = [
@@ -23,6 +24,7 @@ const TABS = [
     { id: 'equipment', title: 'Equipment', create: equipmentTab },
     { id: 'users', title: 'Users', create: usersTab },
     { id: 'rooms', title: 'Rooms', create: roomsTab },
+    { id: 'settings', title: 'Settings', create: settingsTab, isShown: () => client.rows('settings').length > 0 },
     { id: 'domains', title: 'Domains', create: domainsTab },
     { id: 'backups', title: 'Backups', create: backupsTab },
     { id: 'history', title: 'History', create: historyTab },
@@ -32,7 +34,7 @@ const element = id => document.getElementById(id);
 const client = new AdminClient({
     host: '',
     wsHost: `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}`,
-    module: 'damsels',
+    module: document.body.dataset.module,
 });
 let open = null; // The open tab
 
@@ -41,12 +43,13 @@ let open = null; // The open tab
 // =============================================================================
 
 function openTab() {
-    const tab = TABS.find(t => `#${t.id}` === location.hash) ?? TABS[0];
+    const tabs = TABS.filter(t => t.isShown?.() ?? true);
+    const tab = tabs.find(t => `#${t.id}` === location.hash) ?? tabs[0];
     if (open?.id === tab.id) return;
     closeTab();
     open = { id: tab.id, ...tab.create({ client }) };
     element('admin-view').replaceChildren(open.element);
-    element('admin-tabs').replaceChildren(...TABS.map(t => h('a', {
+    element('admin-tabs').replaceChildren(...tabs.map(t => h('a', {
         href: `#${t.id}`,
         className: 'admin-tab',
         'aria-current': t === tab ? 'page' : null,

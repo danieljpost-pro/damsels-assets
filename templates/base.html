@@ -5,18 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}{{ config.title }}{% endblock %}</title>
     <meta name="description" content="{{ config.description }}">
-    <link rel="stylesheet" href="{{ get_url(path='main.css', cachebust=true) }}">
+    {% block style %}<link rel="stylesheet" href="{{ get_url(path=config.extra.stylesheet, cachebust=true) }}">{% endblock %}
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600&family=Fira+Code:wght@400&display=swap" rel="stylesheet">
+    <link href="{% block fonts %}{{ config.extra.fonts }}{% endblock %}" rel="stylesheet">
     {# Cloudflare and browsers keep scripts for hours. Scripts that import each
        other by plain name would mix old and new ones, so give each a version. A
        script missing from this list still works, but may be served stale. #}
     {% set scripts = [
-        "js/spacetimedb-client.js", "js/video.js",
+        "js/spacetimedb-client.js", "js/timer.js", "js/video.js",
         "js/admin/activities.js", "js/admin/backups.js", "js/admin/categories.js", "js/admin/charts.js",
         "js/admin/client.js", "js/admin/domains.js", "js/admin/equipment.js", "js/admin/history.js",
-        "js/admin/levels.js", "js/admin/people.js", "js/admin/ui.js",
+        "js/admin/levels.js", "js/admin/people.js", "js/admin/settings.js", "js/admin/ui.js",
     ] %}
     <script type="importmap">
     {"imports": {
@@ -26,7 +26,7 @@
     </script>
     {% block head %}{% endblock %}
 </head>
-<body>
+<body data-module="{{ config.extra.module }}" data-default-theme="{{ config.extra.default_theme }}">
     {% block content %}{% endblock %}
 </body>
 </html>

@@ -1,0 +1,2688 @@
+// Chores - Main Stylesheet
+// ========================
+//
+// Started as a copy of main.scss and is changed on its own from there. What makes
+// it look different is in _chores-variables.scss and at the end of this file.
+
+@use "chores-variables" as *;
+
+// Reset
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+// Base
+html {
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+    font-family: $font-mono;
+    font-size: 0.95rem;
+    line-height: 1.6;
+    color: $color-text;
+    background-color: $color-bg;
+    background-image: 
+        radial-gradient(ellipse at 50% 0%, rgba($color-accent, 0.08) 0%, transparent 60%),
+        linear-gradient(180deg, $color-bg 0%, darken($color-bg, 2%) 100%);
+    min-height: 100vh;
+    transition: background-color $transition, color $transition;
+}
+
+// Light Mode
+body.light-mode {
+    color: $light-text;
+    background-color: $light-bg;
+    background-image: 
+        radial-gradient(ellipse at 50% 0%, rgba($color-accent, 0.1) 0%, transparent 60%),
+        linear-gradient(180deg, $light-bg 0%, darken($light-bg, 2%) 100%);
+    
+    .login-form__input,
+    .player-form__input,
+    .room-form__input {
+        background-color: $light-surface;
+        border-color: $light-border;
+        color: $light-text;
+    }
+    
+    .step, .lobby {
+        background-color: rgba($light-surface, 0.8);
+    }
+    
+    .role-card {
+        background-color: $light-surface;
+        border-color: $light-border;
+    }
+    
+    .hamburger-menu__dropdown {
+        background-color: $light-surface;
+        border-color: $light-border;
+    }
+    
+    .hamburger-menu__bar {
+        background-color: $light-text;
+    }
+}
+
+// =============================================================================
+// Hamburger Menu
+// =============================================================================
+
+.hamburger-menu {
+    position: fixed;
+    top: 1rem;
+    right: 1rem;
+    z-index: 1000;
+}
+
+.hamburger-menu__toggle {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    width: 2rem;
+    height: 2rem;
+    padding: 0.25rem;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    
+    &:hover .hamburger-menu__bar {
+        background-color: $color-accent;
+    }
+}
+
+.hamburger-menu__bar {
+    width: 100%;
+    height: 2px;
+    background-color: $color-text;
+    border-radius: 2px;
+    transition: background-color $transition;
+}
+
+.hamburger-menu__dropdown {
+    position: absolute;
+    top: 2.5rem;
+    right: 0;
+    min-width: 180px;
+    background-color: $color-surface-elevated;
+    border: 2px solid $color-border;
+    border-radius: $radius-lg;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+    overflow: hidden;
+    
+    &.hidden {
+        display: none;
+    }
+}
+
+.hamburger-menu__item {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding: 0.75rem 1rem;
+    background: transparent;
+    border: none;
+    color: $color-text;
+    font-family: $font-mono;
+    font-size: 0.95rem;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color $transition;
+    
+    &:hover {
+        background-color: rgba($color-accent, 0.1);
+    }
+}
+
+.hamburger-menu__logout {
+    border-top: 1px solid $color-border;
+    color: $color-error;
+    
+    &:hover {
+        background-color: rgba($color-error, 0.1);
+    }
+}
+
+// Theme Toggle Switch
+.theme-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    cursor: pointer;
+    
+    input {
+        display: none;
+    }
+}
+
+.theme-toggle__slider {
+    position: relative;
+    width: 40px;
+    height: 20px;
+    background-color: $color-border;
+    border-radius: 20px;
+    transition: background-color $transition;
+    
+    &::after {
+        content: '';
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 16px;
+        height: 16px;
+        background-color: $color-text;
+        border-radius: 50%;
+        transition: transform $transition;
+    }
+    
+    input:checked + & {
+        background-color: $color-accent;
+        
+        &::after {
+            transform: translateX(20px);
+        }
+    }
+}
+
+.theme-toggle__label {
+    color: $color-text-muted;
+    font-size: 0.95rem;
+}
+
+// Welcome Page
+.welcome {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 2rem;
+}
+
+.welcome__container {
+    width: 100%;
+    max-width: 380px;
+    text-align: center;
+}
+
+.welcome__title {
+    font-family: $font-display;
+    font-size: 3rem;
+    font-weight: 400;
+    color: $color-text;
+    margin-bottom: 0.25rem;
+}
+
+.welcome__tagline {
+    font-size: 0.95rem;
+    color: $color-text-muted;
+    margin-bottom: 3rem;
+    
+    p {
+        margin: 0;
+    }
+}
+
+// =============================================================================
+// Step Transitions
+// =============================================================================
+
+.step {
+    display: none;
+    opacity: 0;
+    transform: translateY(10px);
+    animation: none;
+    
+    &.step--active {
+        display: block;
+        animation: stepIn $transition-slow forwards;
+    }
+}
+
+@keyframes stepIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+// =============================================================================
+// Login Form
+// =============================================================================
+
+.login-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.login-form__field {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+}
+
+.login-form__label {
+    font-size: 0.95rem;
+    color: $color-text-muted;
+}
+
+.login-form__input {
+    width: 100%;
+    padding: 0.875rem 1rem;
+    font-family: $font-mono;
+    font-size: 0.95rem;
+    color: $color-text;
+    background-color: $color-surface;
+    border: 2px solid $color-border;
+    border-radius: $radius;
+    outline: none;
+    transition: border-color $transition, box-shadow $transition;
+
+    &:focus {
+        border-color: $color-accent;
+        box-shadow: 0 0 0 3px $color-accent-glow;
+    }
+
+    &::placeholder {
+        color: $color-text-muted;
+    }
+}
+
+.login-form__error {
+    font-size: 0.95rem;
+    color: $color-error;
+    min-height: 1.2em;
+    opacity: 0;
+    transition: opacity $transition;
+    
+    &.login-form__error--visible {
+        opacity: 1;
+    }
+}
+
+.login-form__submit {
+    margin-top: 0.5rem;
+    padding: 1rem 2rem;
+    font-family: $font-display;
+    font-size: 1rem;
+    font-weight: 600;
+    color: $color-bg;
+    background-color: $color-accent;
+    border: none;
+    border-radius: $radius;
+    cursor: pointer;
+    transition: background-color $transition, transform $transition, opacity $transition;
+    position: relative;
+
+    .btn-text,
+    .btn-loading {
+        transition: opacity $transition;
+    }
+    
+    .btn-loading {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        opacity: 0;
+    }
+    
+    &.btn--loading {
+        .btn-text {
+            opacity: 0;
+        }
+        .btn-loading {
+            opacity: 1;
+        }
+    }
+
+    &:hover:not(:disabled) {
+        background-color: $color-accent-hover;
+    }
+
+    &:active:not(:disabled) {
+        transform: scale(0.98);
+    }
+    
+    &:disabled {
+        opacity: 0.7;
+        cursor: not-allowed;
+    }
+}
+
+// =============================================================================
+// Player Greeting
+// =============================================================================
+
+.player-greeting {
+    margin-bottom: 2rem;
+    
+    .greeting__welcome {
+        display: block;
+        font-size: 0.95rem;
+        color: $color-text-muted;
+        margin-bottom: 0.25rem;
+    }
+    
+    .greeting__name {
+        display: block;
+        font-family: $font-display;
+        font-size: 1.75rem;
+        color: $color-accent;
+    }
+}
+
+// =============================================================================
+// Room Options
+// =============================================================================
+
+.room-options {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.room-option {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 1.5rem 2rem;
+    background-color: $color-surface;
+    border: 2px solid $color-border;
+    border-radius: $radius-lg;
+    cursor: pointer;
+    transition: all $transition;
+    
+    &:hover {
+        border-color: $color-accent;
+        background-color: $color-surface-elevated;
+        box-shadow: 0 0 20px $color-accent-glow;
+    }
+    
+    &:active {
+        transform: scale(0.98);
+    }
+}
+
+.room-option__icon {
+    font-size: 1.5rem;
+    margin-bottom: 0.25rem;
+}
+
+.room-option__title {
+    font-family: $font-display;
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: $color-text;
+}
+
+.room-option__desc {
+    font-size: 0.95rem;
+    color: $color-text-muted;
+}
+
+.room-divider {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    color: $color-text-muted;
+    font-size: 0.95rem;
+    
+    &::before,
+    &::after {
+        content: '';
+        flex: 1;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, $color-border, transparent);
+    }
+}
+
+// =============================================================================
+// Join Form
+// =============================================================================
+
+.join-form {
+    padding: 1.5rem;
+    background-color: $color-surface;
+    border: 2px solid $color-border;
+    border-radius: $radius-lg;
+    transition: border-color $transition;
+    
+    &:focus-within {
+        border-color: $color-accent;
+    }
+}
+
+.join-form__header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+.join-form__field {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.join-form__input {
+    flex: 1;
+    text-align: center;
+    font-size: 1.125rem;
+}
+
+.join-form__submit {
+    padding: 0.875rem 1.25rem;
+    font-size: 1.25rem;
+    color: $color-bg;
+    background-color: $color-accent;
+    border: none;
+    border-radius: $radius;
+    cursor: pointer;
+    transition: background-color $transition, transform $transition;
+    
+    &:hover:not(:disabled) {
+        background-color: $color-accent-hover;
+    }
+    
+    &:active:not(:disabled) {
+        transform: scale(0.95);
+    }
+    
+    &:disabled {
+        opacity: 0.7;
+        cursor: not-allowed;
+    }
+}
+
+// =============================================================================
+// Role Selection
+// =============================================================================
+
+.role-header {
+    margin-bottom: 2rem;
+}
+
+.role-header__room {
+    display: block;
+    font-family: $font-mono;
+    font-size: 0.95rem;
+    color: $color-accent;
+    margin-bottom: 0.5rem;
+}
+
+.role-header__label {
+    font-size: 0.95rem;
+    color: $color-text-muted;
+}
+
+.role-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1rem;
+}
+
+.role-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 1.25rem 1rem;
+    background-color: $color-surface;
+    border: 2px solid $color-border;
+    border-radius: $radius-lg;
+    cursor: pointer;
+    transition: all $transition;
+    position: relative;
+    overflow: hidden;
+    
+    &::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(circle at center, $color-accent-glow 0%, transparent 70%);
+        opacity: 0;
+        transition: opacity $transition;
+    }
+    
+    &:hover {
+        border-color: $color-border-hover;
+        background-color: $color-surface-elevated;
+        
+        &::before {
+            opacity: 0.5;
+        }
+    }
+    
+    &.role-card--selected {
+        border-color: $color-accent;
+        
+        &::before {
+            opacity: 1;
+        }
+    }
+    
+    &.role-card--loading {
+        pointer-events: none;
+        
+        &::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background-color: rgba($color-bg, 0.7);
+        }
+    }
+}
+
+.role-card__icon {
+    font-size: 1.5rem;
+    position: relative;
+    z-index: 1;
+}
+
+.role-card__name {
+    font-family: $font-display;
+    font-size: 1rem;
+    font-weight: 600;
+    color: $color-text;
+    position: relative;
+    z-index: 1;
+}
+
+.role-card__desc {
+    font-size: 0.95rem;
+    color: $color-text-muted;
+    position: relative;
+    z-index: 1;
+}
+
+// =============================================================================
+// Connection Status
+// =============================================================================
+
+.connection-status {
+    position: fixed;
+    bottom: 1.5rem;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem;
+    background-color: $color-surface;
+    border: 2px solid $color-border;
+    border-radius: 2rem;
+    font-size: 0.95rem;
+    color: $color-text-muted;
+    opacity: 0.7;
+    transition: opacity $transition;
+    
+    &:hover {
+        opacity: 1;
+    }
+}
+
+.connection-status__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background-color: $color-text-muted;
+    transition: background-color $transition;
+    
+    .connection-status--connected & {
+        background-color: $color-success;
+        box-shadow: 0 0 6px $color-success;
+    }
+    
+    .connection-status--disconnected & {
+        background-color: $color-error;
+    }
+}
+
+// =============================================================================
+// Room Lobby
+// =============================================================================
+
+.lobby {
+    text-align: center;
+}
+
+.lobby__header {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    margin-bottom: 1.5rem;
+}
+
+.lobby__code {
+    font-family: $font-mono;
+    font-size: 2rem;
+    color: $color-accent;
+    font-weight: 600;
+}
+
+.lobby__share {
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    background-color: $color-surface;
+    border: 2px solid $color-border;
+    border-radius: $radius;
+    cursor: pointer;
+    transition: all $transition;
+    
+    &:hover {
+        border-color: $color-accent;
+        background-color: $color-surface-elevated;
+    }
+    
+    &:active {
+        transform: scale(0.95);
+    }
+}
+
+.lobby__info {
+    margin-bottom: 1.5rem;
+}
+
+.lobby__label {
+    font-size: 0.95rem;
+    color: $color-text-muted;
+}
+
+.lobby__players {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-bottom: 2rem;
+    min-height: 100px;
+}
+
+.lobby__empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100px;
+    color: $color-text-muted;
+    font-size: 0.95rem;
+}
+
+.player-card {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    background-color: $color-surface;
+    border: 2px solid $color-border;
+    border-radius: $radius;
+    animation: playerJoin 0.3s ease forwards;
+}
+
+@keyframes playerJoin {
+    from {
+        opacity: 0;
+        transform: translateX(-10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+.player-card__avatar {
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+    background-color: $color-bg;
+    border-radius: 50%;
+}
+
+.player-card__info {
+    flex: 1;
+    text-align: left;
+}
+
+.player-card__name {
+    display: block;
+    font-size: 0.95rem;
+    color: $color-text;
+}
+
+.player-card__meta {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.25rem;
+}
+
+.player-card__role {
+    display: inline-block;
+    font-size: 0.95rem;
+    color: $color-text-muted;
+    padding: 0.125rem 0.375rem;
+    background-color: $color-bg;
+    border-radius: 2px;
+}
+
+.player-card__role--top {
+    color: #8a5200;
+    background-color: rgba(251, 191, 36, 0.1);
+}
+
+.player-card__role--bottom {
+    color: #a3195b;
+    background-color: rgba(244, 114, 182, 0.1);
+}
+
+.player-card__role--observer {
+    color: #1a5fb4;
+    background-color: rgba(96, 165, 250, 0.1);
+}
+
+.player-card__role--photographer {
+    color: #1b7a43;
+    background-color: rgba(74, 222, 128, 0.1);
+}
+
+.player-card--you {
+    border-color: $color-accent;
+    
+    .player-card__name::after {
+        content: ' (you)';
+        font-size: 0.95rem;
+        color: $color-accent;
+        font-weight: normal;
+    }
+}
+
+.lobby__actions {
+    margin-top: 1rem;
+}
+
+.lobby__actions {
+    display: flex;
+    gap: 1rem;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+.lobby__leave {
+    padding: 0.75rem 1.5rem;
+    font-family: $font-mono;
+    font-size: 0.95rem;
+    color: $color-text-muted;
+    background-color: transparent;
+    border: 2px solid $color-border;
+    border-radius: $radius;
+    cursor: pointer;
+    transition: all $transition;
+    
+    &:hover {
+        color: $color-error;
+        border-color: $color-error;
+    }
+}
+
+.lobby__room-info {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.lobby__name {
+    font-family: $font-display;
+    font-size: 1.25rem;
+    color: $color-text;
+}
+
+// =============================================================================
+// Invitation Banner & Section
+// =============================================================================
+
+.invitation-banner {
+    margin-top: 2rem;
+    padding: 1rem 1.5rem;
+    background: linear-gradient(135deg, rgba($color-accent, 0.15), rgba($color-accent, 0.05));
+    border: 2px solid rgba($color-accent, 0.3);
+    border-radius: $radius-lg;
+    text-align: center;
+    animation: pulseGlow 2s ease-in-out infinite;
+    
+    &.hidden {
+        display: none;
+    }
+}
+
+@keyframes pulseGlow {
+    0%, 100% {
+        box-shadow: 0 0 10px $color-accent-glow;
+    }
+    50% {
+        box-shadow: 0 0 20px $color-accent-glow, 0 0 30px rgba($color-accent, 0.1);
+    }
+}
+
+.invitation-banner__text {
+    display: block;
+    font-family: $font-display;
+    font-size: 1.125rem;
+    color: $color-accent;
+    margin-bottom: 0.25rem;
+}
+
+.invitation-banner__hint {
+    font-size: 0.95rem;
+    color: $color-text-muted;
+}
+
+.invitation-section {
+    margin-bottom: 1.5rem;
+    
+    &.hidden {
+        display: none;
+    }
+}
+
+// =============================================================================
+// Owner Controls
+// =============================================================================
+
+.owner-controls {
+    margin-top: 2rem;
+    padding: 1.5rem;
+    background-color: $color-surface;
+    border: 2px solid $color-border;
+    border-radius: $radius-lg;
+    
+    &.hidden {
+        display: none;
+    }
+}
+
+.owner-controls__title {
+    font-family: $font-display;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: $color-text-muted;
+    margin: 0 0 1rem 0;
+    text-align: center;
+}
+
+.owner-controls__invite {
+    margin-bottom: 1rem;
+}
+
+.owner-controls__btn {
+    width: 100%;
+    padding: 0.75rem 1.5rem;
+    font-family: $font-mono;
+    font-size: 0.95rem;
+    color: $color-text;
+    background-color: $color-surface-elevated;
+    border: 2px solid $color-border;
+    border-radius: $radius;
+    cursor: pointer;
+    transition: all $transition;
+    
+    &:hover {
+        border-color: $color-accent;
+        background-color: $color-bg;
+    }
+    
+    &--danger {
+        color: $color-text-muted;
+        
+        &:hover {
+            color: $color-error;
+            border-color: $color-error;
+            background-color: rgba($color-error, 0.1);
+        }
+    }
+}
+
+.invite-result {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+    
+    &.hidden {
+        display: none;
+    }
+}
+
+.invite-token {
+    flex: 1;
+    padding: 0.625rem 0.75rem;
+    font-family: $font-mono;
+    font-size: 0.95rem;
+    color: $color-accent;
+    background-color: $color-bg;
+    border: 2px solid $color-border;
+    border-radius: $radius;
+    outline: none;
+}
+
+.btn-copy {
+    padding: 0.625rem 1rem;
+    font-family: $font-mono;
+    font-size: 0.95rem;
+    color: $color-bg;
+    background-color: $color-accent;
+    border: none;
+    border-radius: $radius;
+    cursor: pointer;
+    transition: background-color $transition;
+    
+    &:hover {
+        background-color: $color-accent-hover;
+    }
+}
+
+// =============================================================================
+// Form Actions (Create Room)
+// =============================================================================
+
+.form-title {
+    font-family: $font-display;
+    font-size: 1.5rem;
+    font-weight: 400;
+    color: $color-text;
+    margin-bottom: 1.5rem;
+    text-align: center;
+}
+
+.form-actions {
+    display: flex;
+    gap: 1rem;
+    margin-top: 1rem;
+}
+
+.btn-secondary {
+    flex: 1;
+    padding: 1rem 1.5rem;
+    font-family: $font-mono;
+    font-size: 0.95rem;
+    color: $color-text-muted;
+    background-color: transparent;
+    border: 2px solid $color-border;
+    border-radius: $radius;
+    cursor: pointer;
+    transition: all $transition;
+    
+    &:hover {
+        color: $color-text;
+        border-color: $color-text-muted;
+    }
+}
+
+.form-actions .login-form__submit {
+    flex: 2;
+    margin-top: 0;
+}
+
+// =============================================================================
+// Utility Classes
+// =============================================================================
+
+.hidden {
+    display: none !important;
+}
+
+// =============================================================================
+// Debug Activities Panel (DEV ONLY)
+// =============================================================================
+
+.debug-activities {
+    margin-top: 2rem;
+    padding: 1rem;
+    background: rgba($color-accent, 0.1);
+    border: 1px dashed $color-accent;
+    border-radius: 8px;
+    
+    &__title {
+        font-family: $font-display;
+        font-size: 0.95rem;
+        font-weight: 600;
+        color: $color-accent;
+        cursor: pointer;
+        padding: 0.5rem 0;
+        
+        &:hover {
+            color: lighten($color-accent, 10%);
+        }
+    }
+    
+    &__list {
+        margin-top: 0.75rem;
+        max-height: 300px;
+        overflow-y: auto;
+    }
+    
+    &__empty {
+        color: rgba($color-text, 0.5);
+        font-size: 0.95rem;
+        font-style: italic;
+    }
+    
+    &__item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0.5rem 0.75rem;
+        margin-bottom: 0.5rem;
+        background: rgba($color-bg, 0.5);
+        border-radius: 4px;
+        font-size: 0.95rem;
+        
+        &:last-child {
+            margin-bottom: 0;
+        }
+    }
+    
+    &__name {
+        font-weight: 500;
+        color: $color-text;
+    }
+    
+    &__category {
+        color: rgba($color-text, 0.6);
+        font-size: 0.95rem;
+    }
+    
+    &__kind {
+        padding: 0.125rem 0.375rem;
+        border-radius: 3px;
+        font-size: 0.95rem;
+        
+        &--skill {
+            background: rgba($color-success, 0.3);
+            color: $color-success;
+        }
+        
+        &--activity {
+            background: rgba($color-accent, 0.3);
+            color: $color-accent;
+        }
+    }
+    
+    &__xp {
+        color: rgba($color-text, 0.5);
+        font-size: 0.95rem;
+    }
+}
+
+// =============================================================================
+// Lobby Activities
+// =============================================================================
+
+.lobby__section {
+    margin-top: 1.5rem;
+}
+
+.lobby__count {
+    background: rgba($color-accent, 0.3);
+    color: $color-accent;
+    font-size: 0.95rem;
+    padding: 0.125rem 0.5rem;
+    border-radius: 10px;
+    margin-left: 0.5rem;
+}
+
+.lobby__activities {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    max-height: 400px;
+    overflow-y: auto;
+    padding-right: 0.5rem;
+}
+
+.lobby__empty {
+    color: rgba($color-text, 0.5);
+    font-size: 0.95rem;
+    font-style: italic;
+    text-align: center;
+    padding: 1rem;
+}
+
+// New Activities Toast
+.new-activities-toast {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+    background: linear-gradient(135deg, rgba($color-success, 0.2), rgba($color-accent, 0.2));
+    border: 2px solid rgba($color-success, 0.5);
+    border-radius: 8px;
+    margin-bottom: 1rem;
+    animation: toast-pulse 2s infinite;
+    
+    &__icon {
+        font-size: 1.25rem;
+    }
+    
+    &__text {
+        flex: 1;
+        font-size: 0.95rem;
+        color: $color-text;
+    }
+    
+    &__dismiss {
+        background: none;
+        border: none;
+        color: rgba($color-text, 0.5);
+        cursor: pointer;
+        font-size: 1.25rem;
+        padding: 0;
+        
+        &:hover {
+            color: $color-text;
+        }
+    }
+}
+
+@keyframes toast-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.8; }
+}
+
+// Room Activities Header
+.room-activities-header {
+    margin-bottom: 1rem;
+    padding: 0.5rem;
+    background: linear-gradient(135deg, rgba($color-accent, 0.15), rgba($color-surface, 0.3));
+    border-radius: 8px;
+    border: 2px solid rgba($color-accent, 0.2);
+    text-align: center;
+}
+
+.room-activities-badge {
+    font-family: $font-display;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: $color-accent;
+}
+
+// Activity Category
+.activity-category {
+    &__name {
+        font-family: $font-display;
+        font-size: 0.95rem;
+        font-weight: 600;
+        color: rgba($color-text, 0.7);
+        margin: 0 0 0.5rem 0;
+    }
+    
+    &__list {
+        display: grid;
+        gap: 0.75rem;
+    }
+}
+
+// Activity Card
+.activity-card {
+    background: rgba($color-surface, 0.5);
+    border: 2px solid rgba($color-text, 0.1);
+    border-radius: 8px;
+    padding: 0.75rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    
+    &:hover {
+        background: rgba($color-surface, 0.8);
+        border-color: rgba($color-accent, 0.3);
+        transform: translateY(-1px);
+    }
+    
+    &--new {
+        border-color: rgba($color-success, 0.5);
+        background: linear-gradient(135deg, rgba($color-surface, 0.5), rgba($color-success, 0.1));
+        
+        &:hover {
+            border-color: $color-success;
+        }
+    }
+    
+    &--skill {
+        border-left: 3px solid $color-success;
+    }
+    
+    &__header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 0.5rem;
+        margin-bottom: 0.25rem;
+    }
+    
+    &__name {
+        font-weight: 600;
+        font-size: 0.95rem;
+        color: $color-text;
+    }
+    
+    &__kind {
+        font-size: 0.95rem;
+        padding: 0.125rem 0.375rem;
+        border-radius: 3px;
+        background: rgba($color-accent, 0.2);
+        color: $color-accent;
+    }
+    
+    &__desc {
+        font-size: 0.95rem;
+        color: rgba($color-text, 0.7);
+        margin: 0.25rem 0;
+        line-height: 1.4;
+    }
+    
+    &__footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-top: 0.5rem;
+    }
+    
+    &__xp {
+        font-size: 0.95rem;
+        color: $color-success;
+        font-weight: 500;
+    }
+    
+    &__badge {
+        font-size: 0.95rem;
+        font-weight: 700;
+        padding: 0.125rem 0.375rem;
+        border-radius: 3px;
+        background: $color-success;
+        color: $color-bg;
+    }
+}
+
+// =============================================================================
+// Choose For Me Button (Dice Roll)
+// =============================================================================
+
+.btn-dice-roll {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 1rem 1.5rem;
+    margin-bottom: 1rem;
+    font-family: $font-display;
+    font-size: 1rem;
+    font-weight: 600;
+    color: $color-text;
+    background: linear-gradient(135deg, rgba($color-accent, 0.2), rgba($color-accent, 0.1));
+    border: 2px solid $color-accent;
+    border-radius: $radius-lg;
+    cursor: pointer;
+    transition: all $transition;
+    position: relative;
+    overflow: hidden;
+    
+    &::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(circle at center, $color-accent-glow 0%, transparent 70%);
+        opacity: 0;
+        transition: opacity $transition;
+    }
+    
+    &:hover {
+        background: linear-gradient(135deg, rgba($color-accent, 0.3), rgba($color-accent, 0.2));
+        transform: translateY(-2px);
+        box-shadow: 0 4px 20px $color-accent-glow;
+        
+        &::before {
+            opacity: 0.5;
+        }
+    }
+    
+    &:active {
+        transform: translateY(0);
+    }
+    
+    &__icon {
+        font-size: 1.5rem;
+        transition: transform 0.3s ease;
+    }
+    
+    &__text {
+        position: relative;
+        z-index: 1;
+    }
+    
+    // Rolling animation
+    &--rolling {
+        pointer-events: none;
+        
+        .btn-dice-roll__icon {
+            animation: dice-roll 0.3s ease infinite;
+        }
+    }
+}
+
+@keyframes dice-roll {
+    0% { transform: rotate(0deg); }
+    25% { transform: rotate(90deg); }
+    50% { transform: rotate(180deg); }
+    75% { transform: rotate(270deg); }
+    100% { transform: rotate(360deg); }
+}
+
+// =============================================================================
+// Activity Detail View
+// =============================================================================
+
+.step-activity {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 2rem;
+}
+
+.activity-detail {
+    width: 100%;
+    max-width: 600px;
+    background-color: $color-surface;
+    border: 2px solid $color-border;
+    border-radius: $radius-lg;
+    padding: 2rem;
+    animation: stepIn $transition-slow forwards;
+    
+    &__header {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        margin-bottom: 1rem;
+    }
+    
+    &__category {
+        font-size: 0.95rem;
+        color: $color-text-muted;
+        padding: 0.25rem 0.75rem;
+        background-color: rgba($color-bg, 0.5);
+        border-radius: 2rem;
+    }
+    
+    &__kind {
+        font-size: 0.95rem;
+        padding: 0.25rem 0.75rem;
+        border-radius: 2rem;
+        
+        &--skill {
+            background-color: rgba($color-success, 0.2);
+            color: $color-success;
+        }
+        
+        &--activity {
+            background-color: rgba($color-accent, 0.2);
+            color: $color-accent;
+        }
+    }
+    
+    &__title {
+        font-family: $font-display;
+        font-size: 2rem;
+        font-weight: 400;
+        color: $color-text;
+        margin: 0 0 1rem 0;
+    }
+    
+    &__description {
+        font-size: 1rem;
+        line-height: 1.7;
+        color: rgba($color-text, 0.8);
+        margin-bottom: 1.5rem;
+    }
+    
+    &__video {
+        margin-bottom: 1.5rem;
+        border-radius: $radius;
+        overflow: hidden;
+        
+        .video-embed {
+            width: 100%;
+            aspect-ratio: 16/9;
+            border: none;
+        }
+        
+        .video-link {
+            display: block;
+            padding: 1rem;
+            text-align: center;
+            background-color: $color-bg;
+            color: $color-accent;
+            text-decoration: none;
+            border-radius: $radius;
+            transition: background-color $transition;
+            
+            &:hover {
+                background-color: $color-surface-elevated;
+            }
+        }
+    }
+    
+    &__instructions-container {
+        margin-bottom: 1.5rem;
+        padding: 1rem 1.25rem;
+        background-color: rgba($color-bg, 0.5);
+        border-left: 3px solid $color-accent;
+        border-radius: 0 $radius $radius 0;
+    }
+    
+    &__section-title {
+        font-family: $font-display;
+        font-size: 0.95rem;
+        font-weight: 600;
+        color: $color-accent;
+        margin: 0 0 0.5rem 0;
+    }
+    
+    &__instructions-text {
+        font-size: 0.95rem;
+        line-height: 1.6;
+        color: rgba($color-text, 0.9);
+        white-space: pre-wrap;
+    }
+    
+    &__xp {
+        display: flex;
+        justify-content: center;
+        margin-bottom: 1.5rem;
+    }
+    
+    &__xp-reward {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.5rem 1rem;
+        background: linear-gradient(135deg, rgba($color-success, 0.2), rgba($color-success, 0.1));
+        border: 2px solid rgba($color-success, 0.3);
+        border-radius: 2rem;
+        
+        .xp-icon {
+            font-size: 1.25rem;
+        }
+        
+        .xp-value {
+            font-family: $font-display;
+            font-size: 1.125rem;
+            font-weight: 600;
+            color: $color-success;
+        }
+    }
+    
+    &__actions {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+    }
+    
+    &__btn {
+        padding: 1rem 1.5rem;
+        font-family: $font-display;
+        font-size: 1rem;
+        font-weight: 600;
+        border: none;
+        border-radius: $radius;
+        cursor: pointer;
+        transition: all $transition;
+        
+        &--primary {
+            color: $color-bg;
+            background-color: $color-accent;
+            
+            &:hover {
+                background-color: $color-accent-hover;
+                transform: translateY(-2px);
+                box-shadow: 0 4px 15px $color-accent-glow;
+            }
+        }
+        
+        &--secondary {
+            color: $color-text-muted;
+            background-color: transparent;
+            border: 2px solid $color-border;
+            
+            &:hover {
+                color: $color-text;
+                border-color: $color-text-muted;
+            }
+        }
+        
+        &--success {
+            color: $color-bg;
+            background-color: $color-success;
+            
+            &:hover {
+                background-color: lighten($color-success, 5%);
+                transform: translateY(-2px);
+                box-shadow: 0 4px 15px rgba($color-success, 0.3);
+            }
+        }
+        
+        &--danger {
+            color: $color-text-muted;
+            background-color: transparent;
+            border: 2px solid $color-border;
+            
+            &:hover {
+                color: $color-error;
+                border-color: $color-error;
+                background-color: rgba($color-error, 0.1);
+            }
+        }
+        
+        &--not-wanted {
+            margin-top: 1rem;
+            padding: 0.75rem 1rem;
+            font-size: 0.95rem;
+            color: rgba($color-text, 0.5);
+            background-color: transparent;
+            border: 1px dashed rgba($color-border, 0.5);
+            
+            &:hover {
+                color: $color-error;
+                border-color: rgba($color-error, 0.5);
+                border-style: solid;
+                background-color: rgba($color-error, 0.05);
+            }
+        }
+        
+        &:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+    }
+    
+    &__progress-indicator {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.75rem;
+        padding: 1rem;
+        margin-bottom: 0.75rem;
+        background: linear-gradient(135deg, rgba($color-accent, 0.15), rgba($color-accent, 0.05));
+        border: 2px solid rgba($color-accent, 0.3);
+        border-radius: $radius;
+        animation: pulse-glow 2s infinite;
+        
+        .progress-icon {
+            font-size: 1.5rem;
+            animation: flame-flicker 0.5s ease-in-out infinite alternate;
+        }
+        
+        .progress-text {
+            font-family: $font-display;
+            font-size: 1rem;
+            font-weight: 600;
+            color: $color-accent;
+        }
+    }
+    
+    &__participants {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        justify-content: center;
+        margin-bottom: 1rem;
+        padding: 0.75rem;
+        background-color: rgba($color-bg, 0.5);
+        border-radius: $radius;
+    }
+    
+    &__completion {
+        text-align: center;
+    }
+    
+    &__celebration {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.75rem;
+        margin-bottom: 1rem;
+        
+        .celebration-icon {
+            font-size: 2rem;
+            animation: celebration-bounce 0.6s ease infinite alternate;
+        }
+        
+        .celebration-text {
+            font-family: $font-display;
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: $color-success;
+        }
+    }
+    
+    &__xp-earned {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.75rem 1.5rem;
+        margin-bottom: 1.5rem;
+        background: linear-gradient(135deg, rgba($color-success, 0.3), rgba($color-success, 0.1));
+        border: 2px solid $color-success;
+        border-radius: 2rem;
+        animation: xp-pop 0.5s ease;
+        
+        .xp-earned-icon {
+            font-size: 1.5rem;
+        }
+        
+        .xp-earned-value {
+            font-family: $font-display;
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: $color-success;
+        }
+    }
+    
+    &__rating {
+        margin-bottom: 1.5rem;
+        
+        .rating-label {
+            display: block;
+            font-size: 0.95rem;
+            color: $color-text-muted;
+            margin-bottom: 0.5rem;
+        }
+    }
+}
+
+// Participant Chips
+.participant-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.375rem 0.75rem;
+    background-color: $color-surface;
+    border: 2px solid $color-border;
+    border-radius: 2rem;
+    font-size: 0.95rem;
+    
+    .participant-role {
+        font-size: 1rem;
+    }
+    
+    .participant-name {
+        color: $color-text;
+    }
+}
+
+.participants-empty {
+    color: $color-text-muted;
+    font-size: 0.95rem;
+    font-style: italic;
+}
+
+// Rating Stars
+.rating-stars {
+    display: flex;
+    justify-content: center;
+    gap: 0.25rem;
+}
+
+.rating-star {
+    font-size: 2rem;
+    color: $color-border;
+    background: none;
+    border: none;
+    cursor: pointer;
+    transition: all $transition;
+    
+    &:hover,
+    &--hover {
+        color: rgba($color-accent, 0.7);
+        transform: scale(1.1);
+    }
+    
+    &--active,
+    &--selected {
+        color: $color-accent;
+    }
+}
+
+// Animations
+@keyframes pulse-glow {
+    0%, 100% {
+        box-shadow: 0 0 10px rgba($color-accent, 0.1);
+    }
+    50% {
+        box-shadow: 0 0 20px rgba($color-accent, 0.2);
+    }
+}
+
+@keyframes flame-flicker {
+    from {
+        transform: scale(1);
+    }
+    to {
+        transform: scale(1.1);
+    }
+}
+
+@keyframes celebration-bounce {
+    from {
+        transform: translateY(0) rotate(-5deg);
+    }
+    to {
+        transform: translateY(-5px) rotate(5deg);
+    }
+}
+
+@keyframes xp-pop {
+    0% {
+        transform: scale(0.8);
+        opacity: 0;
+    }
+    50% {
+        transform: scale(1.1);
+    }
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+// =============================================================================
+// Login Form Buttons (Login + Register)
+// =============================================================================
+
+.login-form__buttons {
+    display: flex;
+    gap: 1rem;
+    margin-top: 0.5rem;
+}
+
+.login-form__register {
+    padding: 1rem 1.5rem;
+    font-family: $font-display;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: $color-text;
+    background-color: transparent;
+    border: 2px solid $color-border;
+    border-radius: $radius;
+    cursor: pointer;
+    transition: background-color $transition, border-color $transition;
+
+    &:hover {
+        background-color: $color-surface;
+        border-color: $color-accent;
+    }
+}
+
+// =============================================================================
+// Player Selection Screen
+// =============================================================================
+
+.player-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1.5rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid $color-border;
+}
+
+.player-header__user {
+    font-size: 0.95rem;
+    color: $color-text-muted;
+}
+
+.player-header__logout {
+    font-size: 0.95rem;
+    padding: 0.5rem 1rem;
+    color: $color-text-muted;
+    background: transparent;
+    border: 2px solid $color-border;
+    border-radius: $radius;
+    cursor: pointer;
+    transition: color $transition, border-color $transition;
+
+    &:hover {
+        color: $color-error;
+        border-color: $color-error;
+    }
+}
+
+.step-title {
+    font-family: $font-display;
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: $color-text;
+    margin-bottom: 1.5rem;
+    text-align: center;
+}
+
+.player-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-bottom: 2rem;
+}
+
+.player-list__empty {
+    text-align: center;
+    font-size: 0.95rem;
+    color: $color-text-muted;
+    padding: 2rem;
+    background-color: $color-surface;
+    border-radius: $radius;
+}
+
+.player-card--selectable {
+    width: 100%;
+    cursor: pointer;
+    transition: border-color $transition, transform $transition;
+    border: 2px solid $color-border;
+
+    &:hover {
+        border-color: $color-accent;
+        transform: translateX(4px);
+    }
+}
+
+.player-card__xp {
+    display: inline-block;
+    font-size: 0.95rem;
+    color: $color-accent;
+    font-weight: 600;
+}
+
+.player-create {
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid $color-border;
+}
+
+.player-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.player-form__field {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.player-form__submit {
+    padding: 0.75rem 1.25rem;
+    font-family: $font-display;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: $color-bg;
+    background-color: $color-accent;
+    border: none;
+    border-radius: $radius;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color $transition;
+
+    &:hover {
+        background-color: lighten($color-accent, 5%);
+    }
+}
+
+// =============================================================================
+// Room Header
+// =============================================================================
+
+.room-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1.5rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid $color-border;
+}
+
+.room-header__player {
+    font-size: 0.95rem;
+    color: $color-accent;
+}
+
+.player-xp {
+    color: $color-success;
+    font-weight: 500;
+    font-size: 0.8em;
+}
+
+.room-header__back {
+    font-size: 0.95rem;
+    padding: 0.5rem 1rem;
+    color: $color-text-muted;
+    background: transparent;
+    border: 2px solid $color-border;
+    border-radius: $radius;
+    cursor: pointer;
+    transition: color $transition, border-color $transition;
+
+    &:hover {
+        color: $color-text;
+        border-color: $color-text-muted;
+    }
+}
+
+// =============================================================================
+// Player Notifications (Join/Leave/Role Changes)
+// =============================================================================
+
+.player-notifications {
+    position: fixed;
+    top: 1rem;
+    right: 1rem;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    pointer-events: none;
+    max-width: 320px;
+}
+
+.player-notification {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    background: linear-gradient(135deg, rgba(darken($color-surface, 5%), 0.95), rgba($color-surface, 0.95));
+    border-radius: $radius;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+    transform: translateX(120%);
+    opacity: 0;
+    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.3s ease;
+    pointer-events: auto;
+    backdrop-filter: blur(10px);
+    border: 2px solid $color-border;
+    
+    &--visible {
+        transform: translateX(0);
+        opacity: 1;
+    }
+    
+    &--exiting {
+        transform: translateX(120%);
+        opacity: 0;
+    }
+    
+    &--joined {
+        border-left: 3px solid $color-success;
+        
+        .player-notification__icon {
+            animation: wave 0.6s ease-in-out;
+        }
+    }
+    
+    &--left {
+        border-left: 3px solid $color-error;
+    }
+    
+    &--role {
+        border-left: 3px solid $color-accent;
+    }
+}
+
+.player-notification__icon {
+    font-size: 1.25rem;
+    flex-shrink: 0;
+}
+
+.player-notification__message {
+    font-size: 0.95rem;
+    color: $color-text;
+    line-height: 1.3;
+}
+
+@keyframes wave {
+    0%, 100% { transform: rotate(0deg); }
+    25% { transform: rotate(20deg); }
+    50% { transform: rotate(-10deg); }
+    75% { transform: rotate(15deg); }
+}
+
+// =============================================================================
+// Modal
+// =============================================================================
+
+.modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(23, 50, 77, 0.55);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    padding: 1rem;
+    
+    &.hidden {
+        display: none;
+    }
+}
+
+.modal {
+    background: $color-surface;
+    border: 2px solid $color-border;
+    border-radius: 12px;
+    max-width: 600px;
+    width: 100%;
+    max-height: 85vh;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+    animation: modalSlideIn 0.3s ease-out;
+    
+    &__header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 1.25rem 1.5rem;
+        border-bottom: 1px solid $color-border;
+    }
+    
+    &__title {
+        font-family: $font-display;
+        font-size: 1.25rem;
+        color: $color-accent;
+        margin: 0;
+    }
+    
+    &__close {
+        background: none;
+        border: none;
+        color: $color-text-muted;
+        font-size: 1.75rem;
+        cursor: pointer;
+        padding: 0;
+        line-height: 1;
+        transition: color 0.2s ease;
+        
+        &:hover {
+            color: $color-text;
+        }
+    }
+    
+    &__body {
+        padding: 1.5rem;
+        overflow-y: auto;
+        flex: 1;
+    }
+    
+    &__footer {
+        display: flex;
+        justify-content: flex-end;
+        gap: 0.75rem;
+        padding: 1rem 1.5rem;
+        border-top: 1px solid $color-border;
+    }
+}
+
+@keyframes modalSlideIn {
+    from {
+        opacity: 0;
+        transform: translateY(-20px) scale(0.95);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+// =============================================================================
+// Preferences Modal
+// =============================================================================
+
+.preferences-modal {
+    &__subtitle {
+        color: $color-text-muted;
+        margin-bottom: 1.25rem;
+        font-size: 0.95rem;
+    }
+    
+    &__categories {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+        gap: 0.5rem;
+        max-height: 40vh;
+        overflow-y: auto;
+        padding-right: 0.5rem;
+        margin-bottom: 1rem;
+        
+        // Custom scrollbar
+        &::-webkit-scrollbar {
+            width: 6px;
+        }
+        &::-webkit-scrollbar-track {
+            background: rgba($color-border, 0.3);
+            border-radius: 3px;
+        }
+        &::-webkit-scrollbar-thumb {
+            background: $color-border;
+            border-radius: 3px;
+            &:hover {
+                background: $color-text-muted;
+            }
+        }
+    }
+    
+    &__info {
+        background: rgba($color-accent, 0.1);
+        border: 2px solid rgba($color-accent, 0.3);
+        border-radius: 8px;
+        padding: 0.75rem 1rem;
+        font-size: 0.95rem;
+        color: $color-text-muted;
+        
+        p {
+            margin: 0.25rem 0;
+            &:first-child { margin-top: 0; }
+            &:last-child { margin-bottom: 0; }
+        }
+    }
+}
+
+.category-checkbox {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    background: rgba($color-border, 0.2);
+    border: 2px solid $color-border;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    
+    &:hover {
+        background: rgba($color-border, 0.4);
+        border-color: $color-accent;
+    }
+    
+    input[type="checkbox"] {
+        width: 18px;
+        height: 18px;
+        accent-color: $color-accent;
+        cursor: pointer;
+    }
+    
+    &__label {
+        flex: 1;
+        font-size: 0.95rem;
+        color: $color-text;
+        user-select: none;
+    }
+    
+    &__id {
+        font-size: 0.95rem;
+        color: $color-text-muted;
+        font-family: $font-mono;
+    }
+    
+    &--adult {
+        border-color: rgba($color-accent, 0.4);
+        background: rgba($color-accent, 0.05);
+        
+        &:hover {
+            border-color: $color-accent;
+            background: rgba($color-accent, 0.15);
+        }
+        
+        .category-checkbox__label {
+            color: $color-accent;
+        }
+    }
+    
+    &--selected {
+        background: rgba($color-accent, 0.15);
+        border-color: $color-accent;
+    }
+}
+
+// Generic button styles for modal
+.btn {
+    padding: 0.5rem 1rem;
+    border-radius: 6px;
+    font-size: 0.95rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    border: 2px solid transparent;
+    
+    &--primary {
+        background: $color-accent;
+        color: $color-bg;
+        
+        &:hover {
+            background: lighten($color-accent, 10%);
+        }
+    }
+    
+    &--secondary {
+        background: transparent;
+        border-color: $color-border;
+        color: $color-text;
+        
+        &:hover {
+            background: rgba($color-border, 0.3);
+            border-color: $color-text-muted;
+        }
+    }
+}
+
+// =============================================================================
+// QR Code Modal
+// =============================================================================
+
+.qr-modal {
+    max-width: 400px;
+    text-align: center;
+    
+    &__body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1rem;
+    }
+    
+    &__code {
+        background: #fff;
+        padding: 1rem;
+        border-radius: 12px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    }
+    
+    &__canvas {
+        display: block;
+        border-radius: 8px;
+    }
+    
+    &__instructions {
+        color: $color-text-muted;
+        font-size: 0.95rem;
+        margin: 0;
+    }
+    
+    &__room-info {
+        margin-top: 0.5rem;
+    }
+    
+    &__room-id {
+        font-family: $font-display;
+        font-size: 1.1rem;
+        color: $color-accent;
+    }
+    
+    &__url-container {
+        display: flex;
+        gap: 0.5rem;
+        width: 100%;
+        max-width: 320px;
+    }
+    
+    &__url {
+        flex: 1;
+        padding: 0.5rem 0.75rem;
+        border: 2px solid $color-border;
+        border-radius: 6px;
+        background: $color-bg;
+        color: $color-text;
+        font-family: $font-mono;
+        font-size: 0.95rem;
+        text-overflow: ellipsis;
+        
+        &:focus {
+            outline: none;
+            border-color: $color-accent;
+        }
+    }
+    
+    &__copy {
+        flex-shrink: 0;
+        font-size: 0.95rem;
+    }
+}
+
+// =============================================================================
+// Responsive
+// =============================================================================
+
+@media (max-width: 480px) {
+    .welcome__title {
+        font-size: 2.25rem;
+    }
+    
+    .role-grid {
+        grid-template-columns: 1fr;
+    }
+    
+    .welcome__container {
+        max-width: 100%;
+    }
+    
+    
+    
+}
+
+// =============================================================================
+// What makes Chores look like Chores
+// =============================================================================
+
+$sun: #ffc93c;
+$sky: #2f8fd6;
+$leaf: #1b7a43;
+
+body,
+body.light-mode {
+    font-size: 1rem;
+    background-image: linear-gradient(180deg, #cfeaff 0%, $color-bg 45%, #fff6dd 100%);
+    background-attachment: fixed;
+
+    .step,
+    .lobby {
+        background-color: transparent;
+    }
+}
+
+// Only worth the space while something is wrong
+.connection-status--connected {
+    display: none;
+}
+
+// There is no dark look to switch to
+.hamburger-menu__item:has(.theme-toggle) {
+    display: none;
+}
+
+.welcome {
+    padding: 1.25rem;
+}
+
+.welcome__container {
+    max-width: 480px;
+}
+
+.welcome__title {
+    font-size: 3.25rem;
+    font-weight: 700;
+    line-height: 1.1;
+    color: $color-accent;
+}
+
+.welcome__tagline {
+    font-family: $font-display;
+    font-size: 1.35rem;
+    font-weight: 600;
+    color: $color-text;
+    margin-bottom: 1.75rem;
+}
+
+// Fingers are bigger than mouse pointers
+button,
+.btn,
+.login-form__input {
+    min-height: 48px;
+    border-radius: $radius;
+}
+
+.login-form__input {
+    font-size: 1.1rem;
+}
+
+button {
+    font-family: $font-mono;
+    font-weight: 700;
+}
+
+button:focus-visible,
+input:focus-visible {
+    outline: 4px solid $sky;
+    outline-offset: 2px;
+}
+
+.login-form__submit,
+.activity-detail__btn--primary,
+.btn--primary {
+    background: $color-accent;
+    border-color: $color-accent;
+    color: #fff;
+    box-shadow: 0 4px 0 darken($color-accent, 12%);
+
+    &:hover:not(:disabled) {
+        background: $color-accent-hover;
+        color: #fff;
+    }
+
+    &:active:not(:disabled) {
+        transform: translateY(3px);
+        box-shadow: 0 1px 0 darken($color-accent, 12%);
+    }
+}
+
+.activity-detail__btn--success {
+    background: $leaf;
+    border-color: $leaf;
+    color: #fff;
+    box-shadow: 0 4px 0 darken($leaf, 10%);
+
+    &:hover:not(:disabled) {
+        background: darken($leaf, 5%);
+        color: #fff;
+    }
+}
+
+.role-card {
+    padding: 1.5rem 1rem;
+    border-width: 3px;
+
+    body &[data-role="Parent"] { border-color: $sky; }
+    body &[data-role="Child"] { border-color: $sun; }
+}
+
+// A child only has one card to choose from
+.role-card.hidden + .role-card {
+    grid-column: 1 / -1;
+}
+
+.activity-card__desc {
+    text-align: left;
+}
+
+.room-activities-header {
+    display: none;
+}
+
+.role-card__icon {
+    font-size: 3rem;
+}
+
+.role-card__name {
+    font-size: 1.35rem;
+}
+
+.activity-card {
+    border-width: 3px;
+    border-left: 10px solid $sky;
+}
+
+.activity-card--skill {
+    border-left-color: $sun;
+}
+
+.activity-card__name {
+    font-family: $font-display;
+    font-size: 1.15rem;
+    font-weight: 700;
+}
+
+// "Skill" and "Activity" mean nothing on a list of chores
+.activity-card__kind,
+.activity-detail__kind {
+    display: none;
+}
+
+.activity-detail__instructions-text {
+    font-size: 1.1rem;
+    text-align: left;
+    white-space: pre-line;
+}
+
+.activity-detail__ask-parent {
+    padding: 1rem;
+    border-radius: $radius;
+    background: #fff1c2;
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: $color-text;
+
+    &.hidden {
+        display: none;
+    }
+}
+
+.dice-switch {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    min-height: 48px;
+    cursor: pointer;
+
+    &.hidden {
+        display: none;
+    }
+
+    input {
+        width: 1.4rem;
+        height: 1.4rem;
+        accent-color: $color-accent;
+    }
+}
+
+// The countdown has to be readable from across the room
+.room-timer {
+    margin-bottom: 1rem;
+    padding: 1rem 1.25rem 1.25rem;
+    border: 4px solid $sky;
+    border-radius: $radius-lg;
+    background: $color-surface;
+
+    &.hidden {
+        display: none;
+    }
+}
+
+.room-timer__clock {
+    display: block;
+    font-family: $font-display;
+    font-size: clamp(4rem, 22vw, 6.5rem);
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+
+.room-timer__bar {
+    height: 14px;
+    border-radius: 7px;
+    background: $color-border;
+    overflow: hidden;
+}
+
+.room-timer__left {
+    height: 100%;
+    background: $sky;
+    transition: width 0.25s linear;
+}
+
+.room-timer--done {
+    border-color: $leaf;
+    background: #e0f6e7;
+
+    .room-timer__clock,
+    .room-timer__bar {
+        display: none;
+    }
+}
+
+.room-timer__done {
+    font-family: $font-display;
+    font-size: 2.5rem;
+    font-weight: 700;
+    color: $leaf;
+}
+
+.room-timer-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+    padding: 1rem;
+    border-radius: $radius-lg;
+    background: $color-surface;
+
+    &.hidden,
+    .hidden {
+        display: none;
+    }
+}
+
+.room-timer-form__label {
+    flex-basis: 100%;
+    font-family: $font-display;
+    font-weight: 700;
+    text-align: left;
+}
+
+.room-timer-form__minutes {
+    flex: 1 1 7rem;
+    width: auto;
+}
+
+.room-timer-form .login-form__error {
+    flex-basis: 100%;
+
+    &:empty {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
