@@ -683,7 +683,20 @@ function resetRatingStars() {
     });
 }
 
-function handleBackToLobby() {
+async function handleBackToLobby() {
+    showLobbyAfterActivity();
+    
+    // Everyone else in the room follows
+    if (!state.player?.id || !state.currentRoom?.id) return;
+    try {
+        const result = await client.returnToLobby(state.player.id, state.currentRoom.id);
+        if (!result.ok) throw new Error(result.error);
+    } catch (error) {
+        console.error('Failed to return the room to the lobby:', error);
+    }
+}
+
+function showLobbyAfterActivity() {
     state.currentRoomActivity = null;
     state.completedActivityId = null;
     showStep('lobby');
@@ -1195,6 +1208,10 @@ async function copyInvitation() {
 // =============================================================================
 
 async function init() {
+    // Before connecting: until these are attached, the browser would submit the
+    // login form itself
+    setupEventListeners();
+    
     updateConnectionStatus(false, 'Connecting...');
     
     // Check for invitation in URL
@@ -1362,9 +1379,8 @@ async function init() {
                         showCompletedActivity(finished);
                     }
                 } else if (state.currentStep === 'activity' && state.currentRoomActivity) {
-                    // Activity was cancelled by another player, return to lobby
-                    state.currentRoomActivity = null;
-                    showStep('lobby');
+                    // Another player cancelled it or returned the room to the lobby
+                    showLobbyAfterActivity();
                 }
             }
         };
@@ -1411,8 +1427,6 @@ async function init() {
         console.error('Failed to connect:', error);
         updateConnectionStatus(false, 'Connection failed');
     }
-    
-    setupEventListeners();
 }
 
 function setupEventListeners() {

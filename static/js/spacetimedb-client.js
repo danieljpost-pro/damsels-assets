@@ -37,6 +37,8 @@ export class SpacetimeDBClient {
         this.reconnectAttempts = 0;
         this.reconnectDelay = 1000;
         this.maxReconnectDelay = 30000;
+        this.connectTimeout = 10000;
+        this.hasConnected = false;  // Since this page loaded
         this.isReconnecting = false;
         
         // Client cache - mirrors subscribed tables
@@ -83,27 +85,65 @@ export class SpacetimeDBClient {
      * Resolves once the server has sent this user's data, so reducers called
      * afterwards run with the right identity and a live session.
      */
-    async connect() {
+    connect() {
+        // A login and a scheduled reconnect may both ask; share one attempt
+        this.connecting ??= this.openWithFallback().finally(() => {
+            this.connecting = null;
+        });
+        return this.connecting;
+    }
+    
+    async openWithFallback() {
         console.log('[STDB] Connecting to:', this.wsUrl);
         
-        // Reset intentional disconnect flag when connecting
         this.intentionalDisconnect = false;
+        clearTimeout(this.reconnectTimeoutId);
+        this.isReconnecting = false;
         
-        this.identity = localStorage.getItem(this.storageKeys.identity);
-        this.token = localStorage.getItem(this.storageKeys.token);
+        const savedToken = localStorage.getItem(this.storageKeys.token);
+        try {
+            try {
+                await this.openSocket(savedToken);
+            } catch (error) {
+                // On page load the saved token may belong to a database that no
+                // longer exists, so try without it. It stays saved until the
+                // server issues a new one, in case the server is only down.
+                if (!savedToken || this.hasConnected || this.intentionalDisconnect) throw error;
+                console.log('[STDB] Saved login not accepted, connecting without it');
+                await this.openSocket(null);
+            }
+        } catch (error) {
+            if (!this.intentionalDisconnect) this.handleConnectionLost();
+            throw error;
+        }
+    }
+    
+    /**
+     * Open one WebSocket. Resolves when the initial data has arrived, and
+     * rejects if that fails or takes too long.
+     */
+    openSocket(token) {
+        this.token = token;
+        this.identity = null;
+        this.ready = false;
         
         return new Promise((resolve, reject) => {
-            let url = this.wsUrl;
-            if (this.token) {
-                url += '?token=' + encodeURIComponent(this.token);
-            }
-            
-            const ws = new WebSocket(url, 'v1.json.spacetimedb');
+            const query = token ? '?token=' + encodeURIComponent(token) : '';
+            const ws = new WebSocket(this.wsUrl + query, 'v1.json.spacetimedb');
             ws.binaryType = 'arraybuffer';
             this.ws = ws;
-            this.ready = false;
-            this.onReady = resolve;
             
+            // A proxy can leave a refused connection hanging without an answer
+            const timeout = setTimeout(() => {
+                if (ws === this.ws) this.ws = null;
+                ws.close();
+                reject(new Error('Connection timed out'));
+            }, this.connectTimeout);
+            
+            this.onReady = () => {
+                clearTimeout(timeout);
+                resolve();
+            };
             ws.onmessage = (event) => {
                 if (ws === this.ws) this.handleMessage(event.data);
             };
@@ -113,14 +153,18 @@ export class SpacetimeDBClient {
             };
             ws.onclose = (event) => {
                 console.log('[STDB] WebSocket closed:', event.code);
+                clearTimeout(timeout);
                 reject(new Error('Connection closed')); // No effect once ready
-                if (ws !== this.ws) return; // Replaced, or closed on purpose
-                this.ws = null;
-                this.ready = false;
-                if (this.onDisconnect) this.onDisconnect();
-                this.attemptReconnect();
+                if (ws === this.ws && this.ready) this.handleConnectionLost();
             };
         });
+    }
+    
+    handleConnectionLost() {
+        this.ws = null;
+        this.ready = false;
+        if (this.onDisconnect) this.onDisconnect();
+        this.attemptReconnect();
     }
     
     attemptReconnect() {
@@ -193,6 +237,16 @@ export class SpacetimeDBClient {
      */
     isConnected() {
         return this.ready && this.ws?.readyState === WebSocket.OPEN;
+    }
+    
+    /**
+     * Connect if necessary. Returns false if the server cannot be reached.
+     */
+    async ensureConnected() {
+        if (!this.isConnected()) {
+            await this.connect().catch(() => {});
+        }
+        return this.isConnected();
     }
     
     /**
@@ -292,6 +346,7 @@ export class SpacetimeDBClient {
         
         this.reconnectAttempts = 0;
         this.ready = true;
+        this.hasConnected = true;
         if (this.onConnect) this.onConnect();
         this.notifyChanged(new Set(Object.keys(this.cache)));
         this.onReady?.();
@@ -951,10 +1006,8 @@ export class SpacetimeDBClient {
     // =========================================================================
     
     async registerUser(username, password) {
-        // Ensure WebSocket is connected before registering
-        if (!this.isConnected()) {
-            console.log('[STDB] Reconnecting WebSocket for registration...');
-            await this.connect();
+        if (!await this.ensureConnected()) {
+            return { ok: false, error: 'Cannot reach the server. Please try again.' };
         }
         
         const result = await this.callReducer('register_user', [username, password]);
@@ -965,10 +1018,8 @@ export class SpacetimeDBClient {
     }
     
     async loginUser(username, password) {
-        // Ensure WebSocket is connected before logging in
-        if (!this.isConnected()) {
-            console.log('[STDB] Reconnecting WebSocket for login...');
-            await this.connect();
+        if (!await this.ensureConnected()) {
+            return { ok: false, error: 'Cannot reach the server. Please try again.' };
         }
         
         const result = await this.callReducer('login_user', [username, password]);
@@ -1149,6 +1200,13 @@ export class SpacetimeDBClient {
      */
     async cancelRoomActivity(playerId, roomId) {
         return await this.callReducer('cancel_room_activity', [playerId, roomId]);
+    }
+    
+    /**
+     * Take the whole room from the completion screen back to the lobby.
+     */
+    async returnToLobby(playerId, roomId) {
+        return await this.callReducer('return_to_lobby', [playerId, roomId]);
     }
     
     /**
