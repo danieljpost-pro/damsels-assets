@@ -1,0 +1,29 @@
+// Colours, fonts and sizes shared by all stylesheets
+$color-bg: #0a0a0f;
+$color-surface: #12121a;
+$color-surface-elevated: #1a1a24;
+$color-border: #2a2a3a;
+$color-border-hover: #3a3a4a;
+$color-text: #e8e6e3;
+$color-text-muted: #8a8a9a;
+$color-accent: #c9a227;
+$color-accent-hover: #e6b82e;
+$color-accent-glow: rgba(201, 162, 39, 0.15);
+$color-error: #b35252;
+$color-success: #4a9e6a;
+
+// Light mode colors
+$light-bg: #f5f3f0;
+$light-surface: #ffffff;
+$light-surface-elevated: #fafafa;
+$light-border: #d4d4d4;
+$light-text: #1a1a1f;
+$light-text-muted: #6a6a7a;
+
+$font-display: 'Cormorant Garamond', Georgia, serif;
+$font-mono: 'Fira Code', 'Consolas', monospace;
+
+$radius: 2px;
+$radius-lg: 4px;
+$transition: 0.2s ease;
+$transition-slow: 0.4s ease;

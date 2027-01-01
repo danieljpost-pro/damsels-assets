@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+
+{% block title %}{{ config.title }} - Admin{% endblock %}
+
+{% block head %}
+    <meta name="robots" content="noindex">
+    <link rel="stylesheet" href="{{ get_url(path='admin.css', cachebust=true) }}">
+{% endblock %}
+
+{% block content %}
+<main class="admin" id="admin">
+    <header class="admin-header">
+        <h1 class="admin-header__title">{{ config.title }} admin</h1>
+        <p class="admin-header__status" id="admin-status" role="status"></p>
+        <div class="admin-header__actions">
+            <button class="admin-button" id="admin-theme" type="button"></button>
+            <a class="admin-button" href="/">Open the game</a>
+            <button class="admin-button" id="admin-logout" type="button" hidden>Log out</button>
+        </div>
+    </header>
+
+    <section id="admin-sign-in" class="admin-sign-in" hidden>
+        <p id="admin-sign-in-note">Sign in with an admin account.</p>
+        <form class="login-form" id="admin-sign-in-form" method="post">
+            <div class="login-form__field">
+                <label for="username" class="login-form__label">Username</label>
+                <input type="text" id="username" name="username" class="login-form__input" required autocomplete="username">
+            </div>
+            <div class="login-form__field">
+                <label for="password" class="login-form__label">Password</label>
+                <input type="password" id="password" name="password" class="login-form__input" required autocomplete="current-password">
+            </div>
+            <p class="admin-error" id="admin-sign-in-error" role="alert"></p>
+            <button type="submit" class="admin-button admin-button--primary">Sign in</button>
+        </form>
+    </section>
+
+    <div id="admin-app" hidden>
+        <nav class="admin-tabs" id="admin-tabs" aria-label="Admin sections"></nav>
+        <div id="admin-view"></div>
+    </div>
+
+    <div class="admin-toasts" id="admin-toasts" role="status"></div>
+</main>
+
+<script type="module" src="{{ get_url(path='js/admin/main.js', cachebust=true) }}"></script>
+{% endblock %}

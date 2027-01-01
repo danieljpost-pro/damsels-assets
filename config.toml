@@ -25,7 +25,7 @@ anchors = "on"
 
 # Extra configuration
 [extra]
-# Development mode - enables admin UI and dev features
+# Shows a list of the available activities in the lobby, for debugging
 # Set to false for production builds
 dev_mode = true
 

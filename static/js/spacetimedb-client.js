@@ -5,12 +5,15 @@
  * Supports the new User + Player authentication model.
  */
 
-// What to subscribe to, and the cache each one fills. Apart from the catalogue
-// (category, activity) these are per-user views: the server only sends this
-// user's own data and that of people in their rooms.
+// What to subscribe to, and the cache each one fills. Apart from the general
+// catalogue these are per-user views: the server only sends this user's own
+// data and that of people in their rooms. The adult views are empty unless the
+// page is on a domain with adult mode on.
 const SOURCES = {
-    category: 'category',
-    activity: 'activity',
+    general_category: 'category',
+    adult_category: 'category',
+    general_activity: 'activity',
+    adult_activity: 'activity',
     my_user: 'user',
     my_user_category_preference: 'user_category_preference',
     my_player_activity: 'player_activity',
@@ -31,6 +34,7 @@ export class SpacetimeDBClient {
         this.httpHost = config.host.replace('ws://', 'http://').replace('wss://', 'https://');
         this.wsHost = config.wsHost || 'ws://localhost:3000';
         this.module = config.module;
+        this.sources = config.sources || SOURCES;
         this.identity = null;
         this.token = null;
         this.ws = null;
@@ -42,7 +46,7 @@ export class SpacetimeDBClient {
         this.isReconnecting = false;
         
         // Client cache - mirrors subscribed tables
-        this.cache = Object.fromEntries(Object.values(SOURCES).map(name => [name, new Map()]));
+        this.cache = Object.fromEntries(Object.values(this.sources).map(name => [name, new Map()]));
         
         // Callbacks
         this.onConnect = null;
@@ -102,6 +106,7 @@ export class SpacetimeDBClient {
         
         const savedToken = localStorage.getItem(this.storageKeys.token);
         try {
+            this.site = await this.fetchSite();
             try {
                 await this.openSocket(savedToken);
             } catch (error) {
@@ -116,6 +121,19 @@ export class SpacetimeDBClient {
             if (!this.intentionalDisconnect) this.handleConnectionLost();
             throw error;
         }
+    }
+    
+    /**
+     * Ask the proxy which domain this page is on. The answer is signed, so the
+     * game server trusts it when deciding whether to send adult content.
+     */
+    async fetchSite() {
+        const response = await fetch(`${this.httpHost}/site`, {
+            cache: 'no-store',
+            signal: AbortSignal.timeout(this.connectTimeout),
+        });
+        if (!response.ok) throw new Error('Cannot reach the server');
+        return (await response.json()).args;
     }
     
     /**
@@ -280,9 +298,9 @@ export class SpacetimeDBClient {
      * because each Subscribe replaces the one before it.
      */
     startSession() {
-        this.send('CallReducer', { reducer: 'start_session', args: '[]', flags: 0 });
+        this.send('CallReducer', { reducer: 'start_session', args: JSON.stringify(this.site), flags: 0 });
         this.send('Subscribe', {
-            query_strings: Object.keys(SOURCES).map(name => `SELECT * FROM ${name}`),
+            query_strings: Object.keys(this.sources).map(name => `SELECT * FROM ${name}`),
         });
     }
     
@@ -376,9 +394,13 @@ export class SpacetimeDBClient {
     applyUpdates(tables = []) {
         const wasSignedIn = this.cache.user.size > 0;
         const changed = new Set();
-        for (const tableUpdate of tables) {
-            const name = this.applyTableUpdate(tableUpdate);
-            if (name) changed.add(name);
+        // All deletes first: a row can move from one source to another that
+        // fills the same cache, such as when a category becomes adult
+        for (const pass of ['deletes', 'inserts']) {
+            for (const tableUpdate of tables) {
+                const name = this.applyTableUpdate(tableUpdate, pass);
+                if (name) changed.add(name);
+            }
         }
         if (changed.size === 0) return;
         
@@ -388,8 +410,8 @@ export class SpacetimeDBClient {
         }
     }
     
-    applyTableUpdate(tableUpdate) {
-        const tableName = SOURCES[tableUpdate.table_name];
+    applyTableUpdate(tableUpdate, pass = 'inserts') {
+        const tableName = this.sources[tableUpdate.table_name];
         const cache = this.cache[tableName];
         if (!cache) return null;
         
@@ -405,10 +427,12 @@ export class SpacetimeDBClient {
             }
         }
         
-        // Process deletes FIRST, then inserts (important for updates which are delete+insert pairs)
-        for (const row of deletes) {
-            const parsed = this.parseRow(tableName, row);
-            if (parsed?.id !== undefined) cache.delete(parsed.id);
+        if (pass === 'deletes') {
+            for (const row of deletes) {
+                const parsed = this.parseRow(tableName, row);
+                if (parsed?.id !== undefined) cache.delete(parsed.id);
+            }
+            return tableName;
         }
         
         for (const row of inserts) {
@@ -572,7 +596,7 @@ export class SpacetimeDBClient {
         if (row && typeof row === 'object' && !Array.isArray(row)) {
             switch (tableName) {
                 case 'user':
-                    return { id: row.id, username: row.username, role: row.role };
+                    return { id: row.id, username: row.username, isAdmin: this.parseVariant(row.role, ['Player', 'Admin']) === 'Admin' };
                 case 'player':
                     return { id: row.id, username: row.username, xp: row.xp, createdAt: unwrap(row.created_at), isMine: row.is_mine };
                 case 'room_available_activity':
@@ -584,7 +608,7 @@ export class SpacetimeDBClient {
                 case 'room_invitation':
                     return { id: row.id, roomId: row.room_id, token: row.token, createdBy: row.created_by, forUsername: row.for_username, status: row.status, createdAt: unwrap(row.created_at), acceptedBy: row.accepted_by };
                 case 'category':
-                    return { id: row.id, name: row.name, description: row.description, displayOrder: row.display_order };
+                    return { id: row.id, name: row.name, description: row.description, displayOrder: row.display_order, adult: row.adult };
                 case 'activity':
                     return { id: row.id, categoryId: row.category_id, kind: this.parseKind(row.kind), name: row.name, description: row.description, instructions: row.instructions, videoUrl: unwrap(row.video_url), xpRequired: row.xp_required, xpReward: row.xp_reward };
                 case 'player_activity':
@@ -617,7 +641,7 @@ export class SpacetimeDBClient {
         
         switch (tableName) {
             case 'user':
-                return { id: unwrap(row[0]), username: unwrap(row[1]), role: row[2] };
+                return { id: unwrap(row[0]), username: unwrap(row[1]), isAdmin: this.parseVariant(row[2], ['Player', 'Admin']) === 'Admin' };
             case 'player':
                 return { id: unwrap(row[0]), username: unwrap(row[1]), xp: unwrap(row[2]), createdAt: unwrap(row[3]), isMine: unwrap(row[4]) };
             case 'room_available_activity':
@@ -629,7 +653,7 @@ export class SpacetimeDBClient {
             case 'room_invitation':
                 return { id: unwrap(row[0]), roomId: unwrap(row[1]), token: unwrap(row[2]), createdBy: unwrap(row[3]), forUsername: unwrap(row[4]), status: row[5], createdAt: unwrap(row[6]), acceptedBy: unwrap(row[7]) };
             case 'category':
-                return { id: unwrap(row[0]), name: unwrap(row[1]), description: unwrap(row[2]), displayOrder: unwrap(row[3]) };
+                return { id: unwrap(row[0]), name: unwrap(row[1]), description: unwrap(row[2]), displayOrder: unwrap(row[3]), adult: unwrap(row[4]) };
             case 'activity':
                 return { id: unwrap(row[0]), categoryId: unwrap(row[1]), kind: this.parseKind(row[2]), name: unwrap(row[3]), description: unwrap(row[4]), instructions: unwrap(row[5]), videoUrl: unwrap(row[6]), xpRequired: unwrap(row[7]), xpReward: unwrap(row[8]) };
             case 'player_activity':
@@ -730,6 +754,12 @@ export class SpacetimeDBClient {
         }
         if (typeof statusValue === 'object' && statusValue !== null) return Object.keys(statusValue)[0] || 'Viewing';
         return statusValue || 'Viewing';
+    }
+    
+    /** An enum value: `[index, value]` in an array row, `{ Name: value }` in an object row. */
+    parseVariant(value, names) {
+        if (Array.isArray(value)) return names[value[0]];
+        return typeof value === 'object' && value !== null ? Object.keys(value)[0] : value;
     }
     
     parseRole(roleValue) {
@@ -1022,11 +1052,31 @@ export class SpacetimeDBClient {
             return { ok: false, error: 'Cannot reach the server. Please try again.' };
         }
         
-        const result = await this.callReducer('register_user', [username, password]);
+        const result = await this.signIn('register', 'register_user', username, password);
         if (!result.ok) return result;
         await this.waitFor(() => this.getCurrentUser()?.username === username);
         console.log('[STDB] User registered');
         return result;
+    }
+    
+    /**
+     * The admin service checks the password and answers with a signed pass for
+     * this browser, which the game server accepts. The password itself never
+     * reaches the game server, because that logs every call.
+     */
+    async signIn(action, reducer, username, password) {
+        try {
+            const response = await fetch(`${this.httpHost}/auth/${action}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password, identity: this.identity }),
+            });
+            const answer = await response.json();
+            if (!response.ok) return { ok: false, error: answer.error };
+            return await this.callReducer(reducer, answer.args);
+        } catch (error) {
+            return { ok: false, error: 'Cannot reach the server. Please try again.' };
+        }
     }
     
     async loginUser(username, password) {
@@ -1034,7 +1084,7 @@ export class SpacetimeDBClient {
             return { ok: false, error: 'Cannot reach the server. Please try again.' };
         }
         
-        const result = await this.callReducer('login_user', [username, password]);
+        const result = await this.signIn('login', 'login_user', username, password);
         if (!result.ok) return result;
         await this.waitFor(() => this.getCurrentUser()?.username === username);
         console.log('[STDB] User logged in');
@@ -1328,7 +1378,7 @@ export class SpacetimeDBClient {
     // =========================================================================
     
     /**
-     * Initialize user preferences with default categories (ID < 100).
+     * Initialize user preferences with the non-adult categories.
      * Called automatically when opening preferences dialog.
      */
     async initUserPreferences() {
@@ -1493,12 +1543,12 @@ export class SpacetimeDBClient {
     }
     
     /**
-     * Get default category IDs (those with ID < 100).
+     * Get default category IDs (the non-adult ones).
      */
     getDefaultCategoryIds() {
         const defaults = [];
         for (const cat of this.cache.category.values()) {
-            if (cat.id < 100) {
+            if (!cat.adult) {
                 defaults.push(cat.id);
             }
         }

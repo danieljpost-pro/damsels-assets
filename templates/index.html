@@ -239,16 +239,6 @@
                     <span class="role-card__name">Photographer</span>
                     <span class="role-card__desc">Document the moment</span>
                 </button>
-                
-                {# DEV ONLY: ActivityAdmin role card - only included if dev_mode is true #}
-                {% if config.extra.dev_mode %}
-                <button class="role-card role-card--dev" data-role="ActivityAdmin" id="role-activity-admin" style="display: none;">
-                    <span class="role-card__icon">⚙️</span>
-                    <span class="role-card__name">Admin</span>
-                    <span class="role-card__desc">Manage activities</span>
-                    <span class="role-card__dev-badge">DEV</span>
-                </button>
-                {% endif %}
             </div>
             
             <div class="login-form__error" id="role-error"></div>
@@ -426,140 +416,6 @@
             </div>
         </section>
         
-        {# DEV ONLY: Admin Panel - only included if dev_mode is true #}
-        {% if config.extra.dev_mode %}
-        <section id="step-admin" class="step admin-panel">
-            <div class="admin-header">
-                <h2 class="admin-title">Activity Admin</h2>
-                <span class="admin-badge">DEVELOPMENT</span>
-                <button class="admin-back" id="admin-back">← Back</button>
-            </div>
-            
-            <div class="admin-tabs">
-                <button class="admin-tab admin-tab--active" data-tab="categories">Categories</button>
-                <button class="admin-tab" data-tab="activities">Skills & Activities</button>
-                <button class="admin-tab" data-tab="prerequisites">Prerequisites</button>
-                <button class="admin-tab" data-tab="equipment">Equipment</button>
-            </div>
-            
-            <div class="admin-content" id="tab-categories">
-                <form class="admin-form" id="form-category">
-                    <h3 class="admin-form__title">New Category</h3>
-                    <div class="admin-form__row">
-                        <input type="text" name="name" placeholder="Category name" class="admin-input" required>
-                        <input type="number" name="display_order" placeholder="Order" class="admin-input admin-input--small" value="0">
-                    </div>
-                    <textarea name="description" placeholder="Description..." class="admin-textarea" required></textarea>
-                    <button type="submit" class="admin-btn">Create Category</button>
-                </form>
-                <div class="admin-list" id="list-categories">
-                    <p class="admin-list__empty">No categories yet</p>
-                </div>
-            </div>
-            
-            <div class="admin-content admin-content--hidden" id="tab-activities">
-                <form class="admin-form" id="form-activity">
-                    <h3 class="admin-form__title">New Activity / Skill</h3>
-                    <div class="admin-form__row">
-                        <div class="admin-field">
-                            <label class="admin-label">Category</label>
-                            <select name="category_id" class="admin-select" required>
-                                <option value="">Select category...</option>
-                            </select>
-                        </div>
-                        <div class="admin-field">
-                            <label class="admin-label">Type</label>
-                            <select name="kind" class="admin-select" required>
-                                <option value="Activity">Activity</option>
-                                <option value="Skill">Skill</option>
-                            </select>
-                        </div>
-                    </div>
-                    <input type="text" name="name" placeholder="Name" class="admin-input" required>
-                    <textarea name="description" placeholder="Short description..." class="admin-textarea" required></textarea>
-                    <textarea name="instructions" placeholder="Full instructions..." class="admin-textarea admin-textarea--tall" required></textarea>
-                    <input type="url" name="video_url" placeholder="Video URL (optional)" class="admin-input">
-                    <div class="admin-form__row">
-                        <div class="admin-field">
-                            <label class="admin-label">XP Required</label>
-                            <input type="number" name="xp_required" class="admin-input" value="0" min="0">
-                        </div>
-                        <div class="admin-field">
-                            <label class="admin-label">XP Reward</label>
-                            <input type="number" name="xp_reward" class="admin-input" value="10" min="0">
-                        </div>
-                    </div>
-                    <button type="submit" class="admin-btn">Create</button>
-                </form>
-                <div class="admin-list" id="list-activities">
-                    <p class="admin-list__empty">No activities or skills yet</p>
-                </div>
-            </div>
-            
-            <div class="admin-content admin-content--hidden" id="tab-prerequisites">
-                <form class="admin-form" id="form-prerequisite">
-                    <h3 class="admin-form__title">Add Prerequisite</h3>
-                    <div class="admin-form__row">
-                        <div class="admin-field">
-                            <label class="admin-label">Activity</label>
-                            <select name="activity_id" class="admin-select" id="prereq-activity" required>
-                                <option value="">Select activity...</option>
-                            </select>
-                        </div>
-                        <span class="admin-arrow">requires →</span>
-                        <div class="admin-field">
-                            <label class="admin-label">Prerequisite</label>
-                            <select name="prerequisite_id" class="admin-select" id="prereq-prereq" required>
-                                <option value="">Select prerequisite...</option>
-                            </select>
-                        </div>
-                    </div>
-                    <button type="submit" class="admin-btn">Add Prerequisite</button>
-                </form>
-                <div class="admin-list" id="list-prerequisites">
-                    <p class="admin-list__empty">No prerequisites yet</p>
-                </div>
-            </div>
-            
-            <div class="admin-content admin-content--hidden" id="tab-equipment">
-                <form class="admin-form" id="form-equipment">
-                    <h3 class="admin-form__title">New Equipment</h3>
-                    <input type="text" name="name" placeholder="Equipment name (e.g., Blindfold)" class="admin-input" required>
-                    <textarea name="description" placeholder="Description (optional)..." class="admin-textarea"></textarea>
-                    <button type="submit" class="admin-btn">Create Equipment</button>
-                </form>
-                <div class="admin-list" id="list-equipment">
-                    <p class="admin-list__empty">No equipment yet</p>
-                </div>
-                
-                <form class="admin-form admin-form--secondary" id="form-activity-equipment">
-                    <h3 class="admin-form__title">Link Equipment to Activity</h3>
-                    <div class="admin-form__row">
-                        <div class="admin-field">
-                            <label class="admin-label">Activity</label>
-                            <select name="activity_id" class="admin-select" id="equip-activity" required>
-                                <option value="">Select activity...</option>
-                            </select>
-                        </div>
-                        <span class="admin-arrow">needs →</span>
-                        <div class="admin-field">
-                            <label class="admin-label">Equipment</label>
-                            <select name="equipment_id" class="admin-select" id="equip-equipment" required>
-                                <option value="">Select equipment...</option>
-                            </select>
-                        </div>
-                    </div>
-                    <input type="text" name="notes" placeholder="Notes (optional, e.g., '2 required')" class="admin-input">
-                    <button type="submit" class="admin-btn">Link Equipment</button>
-                </form>
-                <div class="admin-list" id="list-activity-equipment">
-                    <p class="admin-list__empty">No equipment linked yet</p>
-                </div>
-            </div>
-            
-            <div class="login-form__error" id="admin-error"></div>
-        </section>
-        {% endif %}
         
         <!-- Connection Status -->
         <div class="connection-status" id="connection-status">
@@ -582,7 +438,7 @@
                 <!-- Category checkboxes will be inserted here -->
             </div>
             <div class="preferences-modal__info">
-                <p>🔒 Categories with ID ≥ 100 may contain adult-oriented content.</p>
+                <p>🔒 Categories marked 18+ contain adult-oriented content.</p>
                 <p>✨ Changes are saved automatically.</p>
             </div>
         </div>
@@ -616,5 +472,5 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
-<script type="module" src="{{ get_url(path='js/app.js') }}"></script>
+<script type="module" src="{{ get_url(path='js/app.js', cachebust=true) }}"></script>
 {% endblock %}

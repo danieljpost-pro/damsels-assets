@@ -189,19 +189,23 @@ Available in the top-right corner on all screens:
 damsels-assets/
 ├── config.toml              # Zola configuration
 ├── content/
-│   └── _index.md            # Homepage content/tagline
+│   ├── _index.md            # Homepage content/tagline
+│   └── admin.md             # Admin page
 ├── templates/
 │   ├── base.html            # Base layout (fonts, CSS)
-│   └── index.html           # Main SPA template with all steps
+│   ├── index.html           # Main SPA template with all steps
+│   └── admin.html           # Admin page
 ├── sass/
-│   └── main.scss            # SCSS stylesheets (dark/light themes)
+│   ├── _variables.scss      # Shared colours, fonts and sizes
+│   ├── main.scss            # The game (dark/light themes)
+│   └── admin.scss           # The admin page
 ├── static/
 │   ├── favicon.ico
 │   └── js/
 │       ├── app.js               # Main application logic
 │       ├── spacetimedb-client.js # SpacetimeDB WebSocket/HTTP client
-│       └── dev/
-│           └── admin.js         # Admin panel (dev mode only)
+│       ├── video.js             # Turns a video link into a player
+│       └── admin/               # Admin page, one file per section
 └── build/                   # Generated output (gitignored)
 ```
 
@@ -315,17 +319,17 @@ const defaults = client.getDefaultCategoryIds();
 ## Development
 
 ```bash
-# Navigate to assets directory
 cd damsels-assets
-
-# Serve locally with hot reload (port 1111)
 zola serve
-
-# Or specify a different port
-zola serve --port 1111
 ```
 
-Visit `http://127.0.0.1:1111` (or use the Pingora proxy at `:8088`).
+Open it through the proxy at `http://localhost:8088`. The pages need the proxy to
+reach the game, so they do not work on Zola's own port. See
+[damsels-pingora](../damsels-pingora/README.md#setting-up) for the other programs.
+
+A script that other scripts import belongs in the list in `templates/base.html`,
+which gives it a version in its address. Otherwise browsers and Cloudflare may
+keep using an old copy for hours.
 
 ## Build
 
@@ -337,14 +341,29 @@ zola build
 ## Dev Mode Features
 
 When `dev_mode = true` in `config.toml`:
-- **ActivityAdmin Role**: Visible in role selection
-- **Admin Panel**: Manage categories, activities, prerequisites, equipment
 - **Debug Activities Panel**: Shows available activities in lobby
+
+## Admin Page
+
+`/admin/` is for users with the Admin role. Create the first one with
+`damsels-admin create-admin`. Players' browsers never load its scripts or styles.
+
+| Section | What it does |
+|---------|--------------|
+| Activity levels | How busy the game is and how the server copes, over the last 1 to 24 hours |
+| Activities, Categories, Equipment | The catalogue, including video links (YouTube, Vimeo, or a video file) |
+| Users, Rooms | Reset a password, suspend, make admin; close a room |
+| Domains | Adult mode for each domain |
+| Backups | Make, download, restore, delete |
+| History | Who changed what |
+
+The page only shows and sends things. The server checks every request, and sends
+admin data to admins only.
 
 ## Connection Flow
 
 1. On page load, `init()` establishes WebSocket connection to SpacetimeDB
-2. Client starts a session and subscribes to its views: its own data and that of people in its rooms
+2. Client asks the proxy for its signed domain (`/site`), starts a session with it and subscribes to its views: its own data and that of people in its rooms
 3. Identity token is retrieved from localStorage or generated fresh
 4. UI updates reactively as subscription data arrives
 5. User actions trigger HTTP reducer calls, which update the database

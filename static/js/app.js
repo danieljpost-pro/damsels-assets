@@ -6,26 +6,23 @@
  */
 
 import { SpacetimeDBClient } from './spacetimedb-client.js';
+import { createVideoEmbed } from './video.js';
 
 // =============================================================================
 // Configuration
 // =============================================================================
 
 const CONFIG = {
+    // The proxy that serves this page also leads to the game server
     spacetimedb: {
-        host: window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
-            ? 'http://localhost:8088' 
-            : '',
-        wsHost: window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
-            ? 'ws://localhost:3000'
-            : `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`,
+        host: '',
+        wsHost: `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`,
         module: 'damsels',
     },
     storage: {
         username: 'damsels_username',
         playerId: 'damsels_player_id',
     },
-    isDev: window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1',
 };
 
 // =============================================================================
@@ -72,7 +69,6 @@ const elements = {
     stepCreateRoom: document.getElementById('step-create-room'),
     stepRole: document.getElementById('step-role'),
     stepLobby: document.getElementById('step-lobby'),
-    stepAdmin: document.getElementById('step-admin'),
     
     // Login form
     loginForm: document.getElementById('login-form'),
@@ -198,6 +194,7 @@ const client = new SpacetimeDBClient(CONFIG.spacetimedb);
 
 function showStep(stepName) {
     state.currentStep = stepName;
+    if (stepName !== 'activity') showActivityVideo(null); // Or it would play on unseen
     
     // Remove hidden class and toggle step--active for each step
     const steps = [
@@ -208,7 +205,6 @@ function showStep(stepName) {
         { el: elements.stepRole, name: 'role' },
         { el: elements.stepLobby, name: 'lobby' },
         { el: elements.stepActivity, name: 'activity' },
-        { el: elements.stepAdmin, name: 'admin' }
     ];
     
     steps.forEach(({ el, name }) => {
@@ -412,43 +408,6 @@ async function dismissNewActivities() {
 }
 
 // =============================================================================
-// Video Embed Helper
-// =============================================================================
-
-function createVideoEmbed(videoUrl) {
-    if (!videoUrl) return null;
-    
-    // YouTube URL patterns
-    const youtubeMatch = videoUrl.match(/(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
-    if (youtubeMatch) {
-        const videoId = youtubeMatch[1];
-        return `<iframe class="video-embed" src="https://www.youtube.com/embed/${videoId}" 
-                frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
-                allowfullscreen></iframe>`;
-    }
-    
-    // Vimeo URL patterns
-    const vimeoMatch = videoUrl.match(/vimeo\.com\/(?:video\/)?(\d+)/);
-    if (vimeoMatch) {
-        const videoId = vimeoMatch[1];
-        return `<iframe class="video-embed" src="https://player.vimeo.com/video/${videoId}" 
-                frameborder="0" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`;
-    }
-    
-    // Direct video file
-    const videoExtensions = ['.mp4', '.webm', '.ogg', '.mov'];
-    if (videoExtensions.some(ext => videoUrl.toLowerCase().endsWith(ext))) {
-        return `<video class="video-embed" controls>
-                    <source src="${escapeHtml(videoUrl)}" type="video/${videoUrl.split('.').pop()}">
-                    Your browser does not support the video tag.
-                </video>`;
-    }
-    
-    // Unknown - just show a link
-    return `<a href="${escapeHtml(videoUrl)}" target="_blank" class="video-link">📹 Watch Video</a>`;
-}
-
-// =============================================================================
 // Activity Detail Functions
 // =============================================================================
 
@@ -459,6 +418,20 @@ function xpOffer(activity) {
     return client.hasCompletedActivity(state.player?.id, activity.id)
         ? 'Already done, no XP'
         : `+${activity.xpReward || 0} XP`;
+}
+
+/**
+ * Show a video, or none. A video that is already showing is left alone, so that
+ * it keeps playing when something else in the room changes.
+ */
+function showActivityVideo(videoUrl) {
+    const container = elements.activityVideoContainer;
+    if (!container || container.dataset.url === (videoUrl ?? '')) return;
+    
+    const embed = createVideoEmbed(videoUrl);
+    container.dataset.url = videoUrl ?? '';
+    container.replaceChildren(...(embed ? [embed.element] : []));
+    container.classList.toggle('hidden', !embed);
 }
 
 function showActivityDetail(activity, roomActivity) {
@@ -481,21 +454,7 @@ function showActivityDetail(activity, roomActivity) {
         elements.activityDescription.textContent = activity.description || 'No description available.';
     }
     
-    // Video embed - handle Option format [0, url] for Some, [1, {}] for None
-    if (elements.activityVideoContainer) {
-        let videoUrl = activity.videoUrl;
-        // Handle SpacetimeDB Option format
-        if (Array.isArray(videoUrl)) {
-            videoUrl = videoUrl[0] === 0 ? videoUrl[1] : null;
-        }
-        const videoEmbed = createVideoEmbed(videoUrl);
-        if (videoEmbed) {
-            elements.activityVideoContainer.innerHTML = videoEmbed;
-            elements.activityVideoContainer.classList.remove('hidden');
-        } else {
-            elements.activityVideoContainer.classList.add('hidden');
-        }
-    }
+    showActivityVideo(activity.videoUrl);
     
     // Instructions
     if (elements.activityInstructionsContainer && elements.activityInstructions) {
@@ -844,7 +803,7 @@ async function selectPlayer(playerId) {
 // =============================================================================
 
 function getRoleIcon(role) {
-    const icons = { 'Top': '👑', 'Bottom': '🌹', 'Observer': '👁', 'Photographer': '📸', 'ActivityAdmin': '⚙️' };
+    const icons = { 'Top': '👑', 'Bottom': '🌹', 'Observer': '👁', 'Photographer': '📸' };
     return icons[role] || '👤';
 }
 
@@ -1431,10 +1390,6 @@ async function init() {
             elements.usernameInput.value = storedUsername;
         }
         
-        // Load dev module if in dev mode
-        if (CONFIG.isDev) {
-            loadDevModule();
-        }
         
     } catch (error) {
         console.error('Failed to connect:', error);
@@ -1785,14 +1740,13 @@ async function renderPreferencesCategories() {
     
     elements.preferencesCategories.innerHTML = categories.map(cat => {
         const isSelected = effectiveSelection.includes(cat.id);
-        const isAdult = cat.id >= 100;
         
         return `
-            <label class="category-checkbox ${isAdult ? 'category-checkbox--adult' : ''} ${isSelected ? 'category-checkbox--selected' : ''}"
+            <label class="category-checkbox ${cat.adult ? 'category-checkbox--adult' : ''} ${isSelected ? 'category-checkbox--selected' : ''}"
                    data-category-id="${cat.id}">
                 <input type="checkbox" ${isSelected ? 'checked' : ''}>
-                <span class="category-checkbox__label">${cat.name}</span>
-                <span class="category-checkbox__id">#${cat.id}</span>
+                <span class="category-checkbox__label">${escapeHtml(cat.name)}</span>
+                ${cat.adult ? '<span class="category-checkbox__id">18+</span>' : ''}
             </label>
         `;
     }).join('');
@@ -1886,30 +1840,6 @@ async function selectNoCategories() {
         await renderPreferencesCategories();
     } catch (error) {
         console.error('[Preferences] Failed to clear:', error);
-    }
-}
-
-/**
- * Load dev-only admin module.
- */
-async function loadDevModule() {
-    try {
-        const adminCard = document.getElementById('role-activity-admin');
-        if (adminCard) {
-            adminCard.style.display = 'flex';
-            adminCard.addEventListener('click', async (e) => {
-                e.preventDefault();
-                try {
-                    const module = await import('./admin.js');
-                    module.initAdmin(client, state);
-                    showStep('admin');
-                } catch (err) {
-                    console.error('Failed to load admin module:', err);
-                }
-            });
-        }
-    } catch (error) {
-        console.log('Dev admin module not available');
     }
 }
 
