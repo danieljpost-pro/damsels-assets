@@ -5,6 +5,27 @@
  * Supports the new User + Player authentication model.
  */
 
+// What to subscribe to, and the cache each one fills. Apart from the catalogue
+// (category, activity) these are per-user views: the server only sends this
+// user's own data and that of people in their rooms.
+const SOURCES = {
+    category: 'category',
+    activity: 'activity',
+    my_user: 'user',
+    my_user_category_preference: 'user_category_preference',
+    my_player_activity: 'player_activity',
+    my_unlocked_activity: 'player_unlocked_activity',
+    my_room_invitation: 'room_invitation',
+    visible_player: 'player',
+    visible_player_category_preference: 'player_category_preference',
+    visible_not_wanted_activity: 'player_not_wanted_activity',
+    visible_room: 'room',
+    visible_room_member: 'room_member',
+    visible_room_activity: 'room_activity',
+    visible_activity_participant: 'activity_participant',
+    room_available_activity: 'room_available_activity',
+};
+
 export class SpacetimeDBClient {
     constructor(config) {
         this.httpHost = config.host.replace('ws://', 'http://').replace('wss://', 'https://');
@@ -14,27 +35,12 @@ export class SpacetimeDBClient {
         this.token = null;
         this.ws = null;
         this.reconnectAttempts = 0;
-        this.maxReconnectAttempts = 3;
-        this.reconnectDelay = 120000;
+        this.reconnectDelay = 1000;
+        this.maxReconnectDelay = 30000;
         this.isReconnecting = false;
         
         // Client cache - mirrors subscribed tables
-        this.cache = {
-            user: new Map(),
-            player: new Map(),
-            room: new Map(),
-            room_member: new Map(),
-            room_invitation: new Map(),
-            category: new Map(),
-            activity: new Map(),
-            player_activity: new Map(),
-            player_unlocked_activity: new Map(),
-            room_activity: new Map(),
-            activity_participant: new Map(),
-            player_not_wanted_activity: new Map(),
-            user_category_preference: new Map(),
-            player_category_preference: new Map(),
-        };
+        this.cache = Object.fromEntries(Object.values(SOURCES).map(name => [name, new Map()]));
         
         // Callbacks
         this.onConnect = null;
@@ -47,6 +53,7 @@ export class SpacetimeDBClient {
         this.onRoomAvailableActivitiesUpdate = null;  // Called when room-compatible activities change
         this.onPreferencesUpdate = null;
         this.onCategoriesLoaded = null;
+        this.onSignedOut = null;  // Called when the server signs this browser out
         
         // Categories loading state - prioritized for early availability
         this.categoriesLoaded = false;
@@ -70,6 +77,12 @@ export class SpacetimeDBClient {
     // Connection Management
     // =========================================================================
     
+    /**
+     * Connect, start a session and load the initial data.
+     *
+     * Resolves once the server has sent this user's data, so reducers called
+     * afterwards run with the right identity and a live session.
+     */
     async connect() {
         console.log('[STDB] Connecting to:', this.wsUrl);
         
@@ -80,64 +93,33 @@ export class SpacetimeDBClient {
         this.token = localStorage.getItem(this.storageKeys.token);
         
         return new Promise((resolve, reject) => {
-            try {
-                let url = this.wsUrl;
-                if (this.token) {
-                    url += '?token=' + encodeURIComponent(this.token);
-                }
-                
-                this.ws = new WebSocket(url, 'v1.json.spacetimedb');
-                this.ws.binaryType = 'arraybuffer';
-                
-                this.ws.onopen = () => {
-                    console.log('[STDB] WebSocket connected');
-                    this.reconnectAttempts = 0;
-                    
-                    // Phase 1: Subscribe to categories FIRST for early availability
-                    // Categories are needed immediately for the preferences UI
-                    console.log('[STDB] Phase 1: Subscribing to categories...');
-                    this.sendSubscription([
-                        "SELECT * FROM category",
-                    ]);
-                    
-                    // Phase 2: Subscribe to all other tables
-                    // These load in parallel but categories should arrive first
-                    console.log('[STDB] Phase 2: Subscribing to remaining tables...');
-                    this.sendSubscription([
-                        "SELECT * FROM user",
-                        "SELECT * FROM player",
-                        "SELECT * FROM room",
-                        "SELECT * FROM room_member",
-                        "SELECT * FROM room_invitation",
-                        "SELECT * FROM activity",
-                        "SELECT * FROM player_activity",
-                        "SELECT * FROM player_unlocked_activity",
-                        "SELECT * FROM room_activity",
-                        "SELECT * FROM activity_participant",
-                        "SELECT * FROM player_not_wanted_activity",
-                        "SELECT * FROM user_category_preference",
-                        "SELECT * FROM player_category_preference",
-                    ]);
-                    
-                    if (this.onConnect) this.onConnect();
-                    resolve(true);
-                };
-                
-                this.ws.onmessage = (event) => this.handleMessage(event.data);
-                this.ws.onerror = (error) => {
-                    console.error('[STDB] WebSocket error:', error);
-                    if (this.onError) this.onError(error);
-                };
-                this.ws.onclose = (event) => {
-                    console.log('[STDB] WebSocket closed:', event.code);
-                    if (this.onDisconnect) this.onDisconnect();
-                    this.attemptReconnect();
-                };
-                
-            } catch (error) {
-                console.error('[STDB] Connection failed:', error);
-                reject(error);
+            let url = this.wsUrl;
+            if (this.token) {
+                url += '?token=' + encodeURIComponent(this.token);
             }
+            
+            const ws = new WebSocket(url, 'v1.json.spacetimedb');
+            ws.binaryType = 'arraybuffer';
+            this.ws = ws;
+            this.ready = false;
+            this.onReady = resolve;
+            
+            ws.onmessage = (event) => {
+                if (ws === this.ws) this.handleMessage(event.data);
+            };
+            ws.onerror = (error) => {
+                console.error('[STDB] WebSocket error');
+                if (ws === this.ws && this.onError) this.onError(error);
+            };
+            ws.onclose = (event) => {
+                console.log('[STDB] WebSocket closed:', event.code);
+                reject(new Error('Connection closed')); // No effect once ready
+                if (ws !== this.ws) return; // Replaced, or closed on purpose
+                this.ws = null;
+                this.ready = false;
+                if (this.onDisconnect) this.onDisconnect();
+                this.attemptReconnect();
+            };
         });
     }
     
@@ -152,19 +134,13 @@ export class SpacetimeDBClient {
             return;
         }
         
-        if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-            console.error('[STDB] Max reconnect attempts reached, giving up');
-            this.isReconnecting = false;
-            return;
-        }
-        
         this.isReconnecting = true;
         this.reconnectAttempts++;
         const delay = Math.min(
             this.reconnectDelay * Math.pow(2, this.reconnectAttempts - 1),
-            30000 // Cap at 30 seconds
+            this.maxReconnectDelay
         );
-        console.log(`[STDB] Reconnecting in ${delay}ms (attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts})`);
+        console.log(`[STDB] Reconnecting in ${delay}ms (attempt ${this.reconnectAttempts})`);
         
         this.reconnectTimeoutId = setTimeout(() => {
             this.isReconnecting = false; // Allow next attempt after timeout
@@ -175,16 +151,8 @@ export class SpacetimeDBClient {
                 return;
             }
             
-            this.connect()
-                .then(() => {
-                    // Don't reset attempts here - wait until identity token is received
-                    console.log('[STDB] Reconnection established, awaiting identity...');
-                })
-                .catch((error) => {
-                    console.error('[STDB] Reconnect failed:', error.message || error);
-                    // Continue backing off on failure
-                    this.attemptReconnect();
-                });
+            // A failed attempt closes its socket, which schedules the next one
+            this.connect().catch(() => {});
         }, delay);
     }
     
@@ -207,8 +175,10 @@ export class SpacetimeDBClient {
         
         // Close WebSocket
         if (this.ws) {
-            this.ws.close();
+            const ws = this.ws;
             this.ws = null;
+            this.ready = false;
+            ws.close();
         }
         
         // Reset reconnection state
@@ -219,10 +189,10 @@ export class SpacetimeDBClient {
     }
     
     /**
-     * Check if WebSocket is connected and ready.
+     * Check if WebSocket is connected and the initial data has arrived.
      */
     isConnected() {
-        return this.ws && this.ws.readyState === WebSocket.OPEN;
+        return this.ready && this.ws?.readyState === WebSocket.OPEN;
     }
     
     /**
@@ -243,20 +213,23 @@ export class SpacetimeDBClient {
     // WebSocket Subscription
     // =========================================================================
     
-    sendSubscription(queries) {
-        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-        
-        // request_id must fit in u32 (max ~4.2 billion)
-        this.subscriptionCounter = (this.subscriptionCounter || 0) + 1;
-        
-        const message = {
-            Subscribe: {
-                query_strings: queries,
-                request_id: this.subscriptionCounter,
-            }
-        };
-        
-        this.ws.send(JSON.stringify(message));
+    send(type, body) {
+        this.requestCounter = (this.requestCounter || 0) + 1;
+        this.ws.send(JSON.stringify({ [type]: { ...body, request_id: this.requestCounter } }));
+    }
+    
+    /**
+     * Announce this socket as a live session, then subscribe.
+     *
+     * The session call must use the WebSocket: the server frees this user's
+     * room seats when this connection closes. All queries go in one message
+     * because each Subscribe replaces the one before it.
+     */
+    startSession() {
+        this.send('CallReducer', { reducer: 'start_session', args: '[]', flags: 0 });
+        this.send('Subscribe', {
+            query_strings: Object.keys(SOURCES).map(name => `SELECT * FROM ${name}`),
+        });
     }
     
     handleMessage(data) {
@@ -267,8 +240,6 @@ export class SpacetimeDBClient {
             const decoder = new TextDecoder('utf-8');
             message = JSON.parse(decoder.decode(data));
         }
-        
-        console.log('[STDB] Message received:', Object.keys(message));
         
         if (message.IdentityToken) {
             this.handleIdentityToken(message.IdentityToken);
@@ -281,7 +252,7 @@ export class SpacetimeDBClient {
         } else if (message.SubscriptionUpdate) {
             this.handleSubscriptionUpdate(message.SubscriptionUpdate);
         } else {
-            console.log('[STDB] Unhandled message type:', message);
+            console.log('[STDB] Unhandled message type:', Object.keys(message));
         }
     }
     
@@ -306,66 +277,66 @@ export class SpacetimeDBClient {
         localStorage.setItem(this.storageKeys.identity, this.identity);
         localStorage.setItem(this.storageKeys.token, this.token);
         
-        // Reset reconnect attempts only after successful identity token
-        if (this.reconnectAttempts > 0) {
-            console.log('[STDB] Connection stable, resetting reconnect counter');
-            this.reconnectAttempts = 0;
-        }
-        
         console.log('[STDB] Identity:', this.identity.slice(0, 20) + '...');
+        this.startSession();
     }
     
     handleInitialSubscription(data) {
-        console.log('[STDB] Initial subscription received:', data);
-        if (data.database_update?.tables) {
-            console.log('[STDB] Tables in update:', data.database_update.tables.map(t => t.table_name));
-            for (const tableUpdate of data.database_update.tables) {
-                this.applyTableUpdate(tableUpdate);
-            }
+        // Drop rows from an earlier connection: people may have left since
+        for (const cache of Object.values(this.cache)) {
+            cache.clear();
         }
-        console.log('[STDB] Cache after subscription:', {
-            users: this.cache.user.size,
-            players: this.cache.player.size,
-            rooms: this.cache.room.size,
-        });
-        this.notifyRoomMembersUpdate();
+        for (const tableUpdate of data.database_update?.tables || []) {
+            this.applyTableUpdate(tableUpdate);
+        }
+        
+        this.reconnectAttempts = 0;
+        this.ready = true;
+        if (this.onConnect) this.onConnect();
+        this.notifyChanged(new Set(Object.keys(this.cache)));
+        this.onReady?.();
     }
     
     handleTransactionUpdate(data) {
         if (data.status?.Committed) {
-            const tables = data.status.Committed.tables || [];
-            for (const tableUpdate of tables) {
-                this.applyTableUpdate(tableUpdate);
-            }
-            this.notifyRoomMembersUpdate();
+            this.applyUpdates(data.status.Committed.tables);
+        } else if (data.status?.Failed) {
+            console.error('[STDB] Reducer failed:', data.reducer_call?.reducer_name, data.status.Failed);
         }
     }
     
     // SpacetimeDB 2.x modules send this instead of TransactionUpdate.
     handleTransactionUpdateLight(data) {
-        const tables = data.update?.tables || [];
-        for (const tableUpdate of tables) {
-            this.applyTableUpdate(tableUpdate);
-        }
-        this.notifyRoomMembersUpdate();
+        this.applyUpdates(data.update?.tables);
     }
     
     handleSubscriptionUpdate(data) {
-        if (data.table_updates) {
-            for (const tableUpdate of data.table_updates) {
-                this.applyTableUpdate(tableUpdate);
-            }
+        this.applyUpdates(data.table_updates);
+    }
+    
+    /**
+     * Apply every table in a message, then notify once.
+     * Notifying part-way through would show half-applied changes.
+     */
+    applyUpdates(tables = []) {
+        const wasSignedIn = this.cache.user.size > 0;
+        const changed = new Set();
+        for (const tableUpdate of tables) {
+            const name = this.applyTableUpdate(tableUpdate);
+            if (name) changed.add(name);
         }
-        this.notifyRoomMembersUpdate();
+        if (changed.size === 0) return;
+        
+        this.notifyChanged(changed);
+        if (wasSignedIn && this.cache.user.size === 0 && !this.signingOut && this.onSignedOut) {
+            this.onSignedOut();
+        }
     }
     
     applyTableUpdate(tableUpdate) {
-        const tableName = tableUpdate.table_name;
+        const tableName = SOURCES[tableUpdate.table_name];
         const cache = this.cache[tableName];
-        if (!cache) {
-            console.log('[STDB] No cache for table:', tableName);
-            return;
-        }
+        if (!cache) return null;
         
         // Handle both old format (inserts/deletes at top level) and new format (nested in updates array)
         let inserts = tableUpdate.inserts || [];
@@ -379,8 +350,6 @@ export class SpacetimeDBClient {
             }
         }
         
-        console.log('[STDB] Applying update to', tableName, '- inserts:', inserts.length, 'deletes:', deletes.length);
-        
         // Process deletes FIRST, then inserts (important for updates which are delete+insert pairs)
         for (const row of deletes) {
             const parsed = this.parseRow(tableName, row);
@@ -392,40 +361,42 @@ export class SpacetimeDBClient {
             if (parsed?.id !== undefined) {
                 cache.set(parsed.id, parsed);
             } else {
-                console.log('[STDB] Failed to parse row for', tableName, '- id is undefined, parsed:', parsed);
+                console.log('[STDB] Failed to parse row for', tableName);
             }
         }
         
-        // Trigger callbacks for specific tables
-        if (tableName === 'category') {
-            // Categories loaded - notify immediately for preferences UI
-            if (!this.categoriesLoaded && this.cache.category.size > 0) {
-                this.categoriesLoaded = true;
-                console.log(`[STDB] Categories loaded: ${this.cache.category.size} categories available`);
-                if (this.onCategoriesLoaded) {
-                    this.onCategoriesLoaded(Array.from(this.cache.category.values()));
-                }
+        return tableName;
+    }
+    
+    /**
+     * Run the callbacks that depend on any of the changed caches.
+     */
+    notifyChanged(changed) {
+        const any = (...names) => names.some(name => changed.has(name));
+        
+        if (any('category') && !this.categoriesLoaded && this.cache.category.size > 0) {
+            this.categoriesLoaded = true;
+            if (this.onCategoriesLoaded) {
+                this.onCategoriesLoaded(Array.from(this.cache.category.values()));
             }
         }
-        if (tableName === 'player_unlocked_activity') {
-            if (this.onUnlockedActivitiesUpdate) {
-                this.notifyUnlockedActivitiesUpdate();
-            }
-            // Also update room available activities
+        if (any('user', 'room', 'room_member', 'player')) {
+            this.notifyRoomMembersUpdate();
+        }
+        if (any('room_available_activity', 'room_member', 'activity', 'category')) {
             this.notifyRoomAvailableActivitiesUpdate();
         }
-        if (tableName === 'player_not_wanted_activity') {
-            // Update room available activities when "not wanted" changes
-            this.notifyRoomAvailableActivitiesUpdate();
+        if (any('player_unlocked_activity')) {
+            this.notifyUnlockedActivitiesUpdate();
         }
-        if ((tableName === 'room_activity' || tableName === 'activity_participant') && this.onRoomActivityUpdate) {
+        if (any('room_activity', 'activity_participant')) {
             this.notifyRoomActivityUpdate();
         }
-        if ((tableName === 'user_category_preference' || tableName === 'player_category_preference')) {
-            if (this.onPreferencesUpdate) {
-                this.notifyPreferencesUpdate();
-            }
-            // notifyPreferencesUpdate already updates room available activities
+        if (any('user_category_preference', 'player_category_preference')) {
+            this.notifyPreferencesUpdate();
+        }
+        if (this.onActivitiesUpdate && any('activity', 'category', 'player', 'player_activity')) {
+            this.onActivitiesUpdate();
         }
     }
     
@@ -456,18 +427,15 @@ export class SpacetimeDBClient {
                 // Player preferences will be looked up by the app as needed
             });
         }
-        
-        // Also update room available activities since preferences affect them
-        this.notifyRoomAvailableActivitiesUpdate();
     }
     
     notifyRoomActivityUpdate() {
         if (!this.onRoomActivityUpdate) return;
         
-        // Find active room activities (Viewing or InProgress)
+        // Current activities, and finished ones this user took part in
         const activeActivities = [];
         for (const ra of this.cache.room_activity.values()) {
-            if (ra.status === 'Viewing' || ra.status === 'InProgress') {
+            if (ra.status !== 'Cancelled') {
                 // Get activity details
                 const activity = this.cache.activity.get(ra.activityId);
                 const category = activity ? this.cache.category.get(activity.categoryId) : null;
@@ -549,17 +517,11 @@ export class SpacetimeDBClient {
         if (row && typeof row === 'object' && !Array.isArray(row)) {
             switch (tableName) {
                 case 'user':
-                    return { 
-                        id: row.id, 
-                        identity: unwrap(row.identity), 
-                        username: row.username, 
-                        passwordHash: row.password_hash, 
-                        role: row.role, 
-                        createdAt: unwrap(row.created_at), 
-                        lastSeen: unwrap(row.last_seen) 
-                    };
+                    return { id: row.id, username: row.username, role: row.role };
                 case 'player':
-                    return { id: row.id, userId: row.user_id, username: row.username, xp: row.xp, createdAt: unwrap(row.created_at) };
+                    return { id: row.id, username: row.username, xp: row.xp, createdAt: unwrap(row.created_at), isMine: row.is_mine };
+                case 'room_available_activity':
+                    return { id: `${row.room_id}:${row.activity_id}`, roomId: row.room_id, activityId: row.activity_id };
                 case 'room':
                     return { id: row.id, code: row.code, name: row.name, ownerId: row.owner_id, isOpen: row.is_open, createdAt: unwrap(row.created_at) };
                 case 'room_member':
@@ -600,17 +562,11 @@ export class SpacetimeDBClient {
         
         switch (tableName) {
             case 'user':
-                return { 
-                    id: unwrap(row[0]), 
-                    identity: unwrap(row[1]),  // Identity comes as ["0x..."]
-                    username: unwrap(row[2]), 
-                    passwordHash: unwrap(row[3]), 
-                    role: row[4],  // Keep role as-is (enum format)
-                    createdAt: unwrap(row[5]),  // Timestamp comes as [number]
-                    lastSeen: unwrap(row[6]) 
-                };
+                return { id: unwrap(row[0]), username: unwrap(row[1]), role: row[2] };
             case 'player':
-                return { id: unwrap(row[0]), userId: unwrap(row[1]), username: unwrap(row[2]), xp: unwrap(row[3]), createdAt: unwrap(row[4]) };
+                return { id: unwrap(row[0]), username: unwrap(row[1]), xp: unwrap(row[2]), createdAt: unwrap(row[3]), isMine: unwrap(row[4]) };
+            case 'room_available_activity':
+                return { id: `${row[0]}:${row[1]}`, roomId: unwrap(row[0]), activityId: unwrap(row[1]) };
             case 'room':
                 return { id: unwrap(row[0]), code: unwrap(row[1]), name: unwrap(row[2]), ownerId: unwrap(row[3]), isOpen: unwrap(row[4]), createdAt: unwrap(row[5]) };
             case 'room_member':
@@ -737,7 +693,6 @@ export class SpacetimeDBClient {
     
     notifyRoomMembersUpdate() {
         const members = [];
-        const roomIds = new Set();
         
         for (const member of this.cache.room_member.values()) {
             const player = this.cache.player.get(member.playerId);
@@ -749,25 +704,11 @@ export class SpacetimeDBClient {
                     role: member.role,
                     roomId: member.roomId,
                 });
-                roomIds.add(member.roomId);
             }
         }
         
         if (this.onRoomMembersUpdate) {
             this.onRoomMembersUpdate(members);
-        }
-        
-        // Notify room available activities update for each room
-        if (this.onRoomAvailableActivitiesUpdate) {
-            for (const roomId of roomIds) {
-                const activities = this.getRoomAvailableActivities(roomId);
-                this.onRoomAvailableActivitiesUpdate(roomId, activities);
-            }
-        }
-        
-        // Also notify activities update (for debug panel)
-        if (this.onActivitiesUpdate) {
-            this.onActivitiesUpdate();
         }
     }
     
@@ -828,115 +769,22 @@ export class SpacetimeDBClient {
     }
     
     /**
-     * Get activities available for ALL players in a room.
-     * This is the intersection of unlocked activities filtered by:
-     * - Category preferences (must be in ALL members' preferences)
-     * - Not wanted (excluded if ANY member marked it as not wanted)
-     * 
-     * @param {number} roomId - The room ID
-     * @returns {Array} Activities available to all room members
+     * Get activities available to ALL players in a room.
+     *
+     * The server works this out, and "Choose for me" picks from the same list.
      */
     getRoomAvailableActivities(roomId) {
-        // Get all room members
-        const roomMembers = [];
-        for (const member of this.cache.room_member.values()) {
-            if (member.roomId === roomId) {
-                roomMembers.push(member);
-            }
-        }
-        
-        if (roomMembers.length === 0) {
-            console.log('[STDB] No room members found for room:', roomId);
-            return [];
-        }
-        
-        console.log('[STDB] Calculating room activities for', roomMembers.length, 'members');
-        
-        // Get category preferences for each member (intersection)
-        let allowedCategories = null;
-        for (const member of roomMembers) {
-            const memberCategories = new Set();
-            for (const pref of this.cache.player_category_preference.values()) {
-                if (pref.playerId === member.playerId) {
-                    memberCategories.add(pref.categoryId);
-                }
-            }
-            
-            if (allowedCategories === null) {
-                allowedCategories = memberCategories;
-            } else {
-                // Intersect: keep only categories that are in both sets
-                allowedCategories = new Set(
-                    [...allowedCategories].filter(catId => memberCategories.has(catId))
-                );
-            }
-        }
-        
-        console.log('[STDB] Allowed categories (intersection):', allowedCategories?.size || 0);
-        
-        // Get unlocked activities for each member (intersection)
-        let unlockedActivityIds = null;
-        for (const member of roomMembers) {
-            const memberUnlocked = new Set();
-            for (const ua of this.cache.player_unlocked_activity.values()) {
-                if (ua.playerId === member.playerId) {
-                    memberUnlocked.add(ua.activityId);
-                }
-            }
-            
-            if (unlockedActivityIds === null) {
-                unlockedActivityIds = memberUnlocked;
-            } else {
-                // Intersect: keep only activities unlocked by ALL members
-                unlockedActivityIds = new Set(
-                    [...unlockedActivityIds].filter(actId => memberUnlocked.has(actId))
-                );
-            }
-        }
-        
-        console.log('[STDB] Unlocked activities (intersection):', unlockedActivityIds?.size || 0);
-        
-        // Get "not wanted" activities for any member (union - exclude if ANY member doesn't want it)
-        const notWantedActivityIds = new Set();
-        for (const member of roomMembers) {
-            for (const nw of this.cache.player_not_wanted_activity.values()) {
-                if (nw.playerId === member.playerId) {
-                    notWantedActivityIds.add(nw.activityId);
-                }
-            }
-        }
-        
-        console.log('[STDB] Not wanted activities (union):', notWantedActivityIds.size);
-        
-        // Build the final list
         const activities = [];
-        for (const activityId of (unlockedActivityIds || [])) {
-            // Skip if not wanted by any member
-            if (notWantedActivityIds.has(activityId)) continue;
-            
-            const activity = this.cache.activity.get(activityId);
+        for (const available of this.cache.room_available_activity.values()) {
+            if (available.roomId !== roomId) continue;
+            const activity = this.cache.activity.get(available.activityId);
             if (!activity) continue;
-            
-            // Skip if category not in allowed categories
-            if (allowedCategories && !allowedCategories.has(activity.categoryId)) continue;
-            
-            const category = this.cache.category.get(activity.categoryId);
-            
             activities.push({
-                id: activity.id,
-                name: activity.name,
-                description: activity.description,
-                instructions: activity.instructions,
-                kind: activity.kind,
-                category: category?.name || 'Unknown',
-                categoryId: activity.categoryId,
-                xpRequired: activity.xpRequired,
-                xpReward: activity.xpReward,
+                ...activity,
+                category: this.cache.category.get(activity.categoryId)?.name || 'Unknown',
             });
         }
-        
-        console.log('[STDB] Room available activities:', activities.length);
-        return activities;
+        return activities.sort((a, b) => a.id - b.id);
     }
     
     // =========================================================================
@@ -988,17 +836,6 @@ export class SpacetimeDBClient {
     }
     
     /**
-     * Award XP to a player (triggers refresh of unlocked activities).
-     */
-    async awardXp(playerId, xpAmount) {
-        const result = await this.callReducer('award_xp', [playerId, xpAmount]);
-        if (!result.ok) {
-            console.error('[STDB] Failed to award XP:', result.error);
-        }
-        return result;
-    }
-    
-    /**
      * Get unlocked activities for a player from the subscription cache.
      * The cache is populated via WebSocket subscriptions.
      */
@@ -1013,23 +850,17 @@ export class SpacetimeDBClient {
     }
     
     /**
-     * Wait for cache to contain data matching a condition, with timeout.
-     * Returns true if condition was met, false on timeout.
+     * Wait until `check` returns something truthy, and return it.
+     * Returns null on timeout.
      */
-    async waitForCache(cacheKey, predicate, timeoutMs = 2000, intervalMs = 50) {
-        const startTime = Date.now();
-        while (Date.now() - startTime < timeoutMs) {
-            const cache = this.cache[cacheKey];
-            if (cache && cache.size > 0) {
-                for (const item of cache.values()) {
-                    if (predicate(item)) {
-                        return true;
-                    }
-                }
-            }
+    async waitFor(check, timeoutMs = 3000, intervalMs = 25) {
+        const deadline = Date.now() + timeoutMs;
+        for (;;) {
+            const result = check();
+            if (result) return result;
+            if (Date.now() >= deadline) return null;
             await new Promise(resolve => setTimeout(resolve, intervalMs));
         }
-        return false;
     }
     
     // =========================================================================
@@ -1040,29 +871,16 @@ export class SpacetimeDBClient {
         const url = `${this.baseUrl}/call/${reducerName}`;
         // Ensure args is an array (SpacetimeDB HTTP API expects array format)
         const argsArray = Array.isArray(args) ? args : Object.values(args);
-        console.log('[STDB] Calling reducer:', reducerName, argsArray);
+        console.log('[STDB] Calling reducer:', reducerName); // Arguments may hold a password
         
         const headers = { 'Content-Type': 'application/json' };
         if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
-        if (this.identity) headers['spacetime-identity'] = this.identity;
         
         const response = await fetch(url, {
             method: 'POST',
             headers,
             body: JSON.stringify(argsArray),
         });
-        
-        // Update identity from response
-        const newIdentity = response.headers.get('spacetime-identity');
-        const newToken = response.headers.get('spacetime-identity-token');
-        if (newIdentity) {
-            this.identity = newIdentity;
-            localStorage.setItem(this.storageKeys.identity, newIdentity);
-        }
-        if (newToken) {
-            this.token = newToken;
-            localStorage.setItem(this.storageKeys.token, newToken);
-        }
         
         const text = await response.text();
         if (!response.ok) {
@@ -1079,32 +897,10 @@ export class SpacetimeDBClient {
     // =========================================================================
     
     /**
-     * Get user from cache by identity.
+     * Get the signed-in user's own players from cache.
      */
-    getUserFromCache() {
-        if (!this.identity) return null;
-        const identityHex = this.identity.replace('0x', '').toLowerCase();
-        for (const user of this.cache.user.values()) {
-            // Compare identity - handle different formats
-            const userIdentityHex = (user.identity || '').replace('0x', '').toLowerCase();
-            if (userIdentityHex === identityHex) {
-                return user;
-            }
-        }
-        return null;
-    }
-    
-    /**
-     * Get players for a user from cache.
-     */
-    getPlayersFromCache(userId) {
-        const players = [];
-        for (const player of this.cache.player.values()) {
-            if (player.userId === userId) {
-                players.push(player);
-            }
-        }
-        return players;
+    getPlayersFromCache() {
+        return Array.from(this.cache.player.values()).filter(player => player.isMine);
     }
     
     /**
@@ -1120,15 +916,13 @@ export class SpacetimeDBClient {
     }
     
     /**
-     * Get room from cache by owner (most recent open room).
+     * Get the newest room a player is in, ignoring `knownRoomIds`.
      */
-    getRoomFromCacheByOwner(ownerId) {
-        for (const room of this.cache.room.values()) {
-            if (room.ownerId === ownerId && room.isOpen) {
-                return room;
-            }
-        }
-        return null;
+    getNewestRoom(playerId, knownRoomIds = new Set()) {
+        const [seat] = Array.from(this.cache.room_member.values())
+            .filter(m => m.playerId === playerId && !knownRoomIds.has(m.roomId))
+            .sort((a, b) => b.roomId - a.roomId);
+        return seat ? this.cache.room.get(seat.roomId) : null;
     }
     
     /**
@@ -1143,24 +937,13 @@ export class SpacetimeDBClient {
                 members.push({
                     playerId: member.playerId,
                     username: player?.username || 'Unknown',
-                    role: this.parseRole(member.role),
+                    xp: player?.xp || 0,
+                    role: member.role,
                     roomId: member.roomId,
                 });
             }
         }
         return members;
-    }
-    
-    /**
-     * Get invitation from cache by token.
-     */
-    getInvitationFromCacheByToken(token) {
-        for (const invitation of this.cache.room_invitation.values()) {
-            if (invitation.token === token) {
-                return invitation;
-            }
-        }
-        return null;
     }
     
     // =========================================================================
@@ -1176,7 +959,8 @@ export class SpacetimeDBClient {
         
         const result = await this.callReducer('register_user', [username, password]);
         if (!result.ok) return result;
-        console.log('[STDB] User registered:', username);
+        await this.waitFor(() => this.getCurrentUser()?.username === username);
+        console.log('[STDB] User registered');
         return result;
     }
     
@@ -1189,11 +973,13 @@ export class SpacetimeDBClient {
         
         const result = await this.callReducer('login_user', [username, password]);
         if (!result.ok) return result;
-        console.log('[STDB] User logged in:', username);
+        await this.waitFor(() => this.getCurrentUser()?.username === username);
+        console.log('[STDB] User logged in');
         return result;
     }
     
     async logoutUser() {
+        this.signingOut = true;
         const result = await this.callReducer('logout_user', []);
         if (!result.ok) {
             console.warn('[STDB] Logout failed (user may not be logged in):', result.error);
@@ -1214,6 +1000,7 @@ export class SpacetimeDBClient {
         
         // Disconnect WebSocket and stop all polling/reconnection
         this.disconnect();
+        this.signingOut = false;
         
         return result;
     }
@@ -1221,42 +1008,13 @@ export class SpacetimeDBClient {
     async createPlayer(playerName) {
         const result = await this.callReducer('create_player', [playerName]);
         if (!result.ok) return result;
-        console.log('[STDB] Player created:', playerName);
+        await this.waitFor(() => this.getPlayersFromCache().some(p => p.username === playerName));
         return result;
     }
     
     async getPlayersForUser() {
-        // Query the API to get the current user and their players
-        if (!this.identity) {
-            console.log('[STDB] No identity, cannot get players');
-            return [];
-        }
-        
-        console.log('[STDB] Getting players for identity from cache:', this.identity);
-        
-        // Wait for user cache to be populated (subscription may still be loading)
-        const identityHex = this.identity.replace('0x', '').toLowerCase();
-        await this.waitForCache('user', u => {
-            const userIdentityHex = (u.identity || '').replace('0x', '').toLowerCase();
-            return userIdentityHex === identityHex;
-        }, 3000);
-        
-        // Get user from cache
-        const user = this.getUserFromCache();
-        if (!user) {
-            console.log('[STDB] User not found in cache after waiting');
-            // Debug: log all users in cache
-            console.log('[STDB] Users in cache:', Array.from(this.cache.user.values()));
-            return [];
-        }
-        
-        console.log('[STDB] Found user in cache:', user);
-        
-        // Get players for this user from cache
-        const players = this.getPlayersFromCache(user.id);
-        console.log('[STDB] Players found in cache:', players);
-        
-        return players;
+        await this.waitFor(() => this.getCurrentUser());
+        return this.getPlayersFromCache();
     }
     
     // =========================================================================
@@ -1264,54 +1022,39 @@ export class SpacetimeDBClient {
     // =========================================================================
     
     async createRoom(playerId, roomName, role) {
+        const known = new Set(this.cache.room.keys());
         const result = await this.callReducer('create_room', [playerId, roomName || '', { [role]: {} }]);
         if (!result.ok) return result;
         
-        // Wait for room to appear in cache (subscription update)
-        await this.waitForCache('room', r => r.ownerId === playerId && r.isOpen, 2000);
-        
-        // Get room from cache
-        const room = this.getRoomFromCacheByOwner(playerId);
-        console.log('[STDB] Created room (from cache):', room);
-        
-        const members = room ? this.getRoomMembersFromCache(room.id) : [];
-        return { ok: true, room, members };
+        return this.enteredRoom(await this.waitFor(() => this.getNewestRoom(playerId, known)));
     }
     
     async joinRoom(playerId, roomCode, role) {
         const result = await this.callReducer('join_room', [playerId, roomCode, { [role]: {} }]);
         if (!result.ok) return result;
         
-        // Wait for room_member to appear in cache (subscription update)
-        await this.waitForCache('room_member', m => m.playerId === playerId, 2000);
-        
-        // Get room from cache
-        const room = this.getRoomFromCacheByCode(roomCode);
-        console.log('[STDB] Joined room (from cache):', room);
-        
-        const members = room ? this.getRoomMembersFromCache(room.id) : [];
-        return { ok: true, room, members };
+        return this.enteredRoom(await this.waitFor(() => {
+            const room = this.getRoomFromCacheByCode(roomCode);
+            const seated = room && this.getRoomMembersFromCache(room.id).some(m => m.playerId === playerId);
+            return seated ? room : null;
+        }));
     }
     
     async acceptInvitation(playerId, invitationToken, role) {
+        const known = new Set(this.cache.room.keys());
         const result = await this.callReducer('accept_invitation', [playerId, invitationToken, { [role]: {} }]);
         if (!result.ok) return result;
         
-        // Wait for room_member to appear in cache (subscription update)
-        await this.waitForCache('room_member', m => m.playerId === playerId, 2000);
-        
-        // Get invitation from cache to find room_id
-        const invitation = this.getInvitationFromCacheByToken(invitationToken);
-        if (!invitation) {
-            console.log('[STDB] Invitation not found in cache');
-            return { ok: true, room: null, members: [] };
+        const room = await this.waitFor(() => this.getNewestRoom(playerId, known));
+        // Nothing new: the invitation was for a room they were already in
+        return this.enteredRoom(room || this.getNewestRoom(playerId));
+    }
+    
+    enteredRoom(room) {
+        if (!room) {
+            return { ok: false, error: 'Joined, but the room did not load. Please try again.' };
         }
-        
-        const room = this.cache.room.get(invitation.roomId);
-        console.log('[STDB] Accepted invitation, room (from cache):', room);
-        
-        const members = room ? this.getRoomMembersFromCache(room.id) : [];
-        return { ok: true, room, members };
+        return { ok: true, room, members: this.getRoomMembersFromCache(room.id) };
     }
     
     /**
@@ -1346,7 +1089,18 @@ export class SpacetimeDBClient {
     }
     
     async createRoomInvitation(playerId, roomId, forUsername = null) {
-        return await this.callReducer('create_room_invitation', [playerId, roomId, forUsername]);
+        const known = new Set(this.cache.room_invitation.keys());
+        const option = forUsername === null ? { none: [] } : { some: forUsername };
+        const result = await this.callReducer('create_room_invitation', [playerId, roomId, option]);
+        if (!result.ok) return result;
+        
+        const invitation = await this.waitFor(() =>
+            Array.from(this.cache.room_invitation.values())
+                .find(inv => inv.roomId === roomId && !known.has(inv.id)));
+        if (!invitation) {
+            return { ok: false, error: 'The invitation did not load. Please try again.' };
+        }
+        return { ok: true, token: invitation.token };
     }
     
     async closeRoom(playerId, roomId) {
@@ -1640,14 +1394,8 @@ export class SpacetimeDBClient {
      * Get the current user from cache.
      */
     getCurrentUser() {
-        if (!this.identity) return null;
-        for (const user of this.cache.user.values()) {
-            // Identity matching - the identity stored is the hex string
-            if (user.identity === this.identity) {
-                return user;
-            }
-        }
-        return null;
+        // The server only ever sends this user's own row
+        return this.cache.user.values().next().value ?? null;
     }
     
     /**

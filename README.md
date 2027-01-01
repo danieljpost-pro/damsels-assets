@@ -105,6 +105,7 @@ The application guides users through a multi-step authentication and room-joinin
   - Updates automatically when members join/leave or change preferences
 - **"Choose For Me" Button**: Random weighted activity selection (dice roll animation)
 - **Owner Controls**: Create invitations, close room
+- **Leaving**: Closing or reloading the page gives up your seat; rejoin with the room code
 - **New Activities Toast**: Notifies when new activities are unlocked
 
 #### Hamburger Menu
@@ -135,7 +136,7 @@ Available in the top-right corner on all screens:
   - 🚫 **Don't show me this activity again**: Mark as not wanted (hides from all rooms)
 - **In Progress State**:
   - Shows all participants with their roles
-  - ✅ **Completed This Activity**: Awards XP to all participants
+  - ✅ **Completed This Activity**: Awards XP to participants still in the room
   - ✕ **Cancel**: Cancels without saving any record
 - **Completion State**:
   - Celebration animation and XP earned display
@@ -164,7 +165,7 @@ Available in the top-right corner on all screens:
 │                      │  • WebSocket connection (real-time)  │  │
 │                      │  • HTTP reducer calls                │  │
 │                      │  • Client-side cache (Map objects)   │  │
-│                      │  • Table subscriptions               │  │
+│                      │  • View subscriptions                │  │
 │                      └──────────────────────────────────────┘  │
 │                                    │                            │
 │                          ┌─────────┴─────────┐                 │
@@ -218,7 +219,7 @@ Manages the entire UI flow with:
 ### `spacetimedb-client.js` - SpacetimeDB Client
 
 Handles all backend communication:
-- **WebSocket Connection**: Subscribes to tables for real-time updates
+- **WebSocket Connection**: Starts a session, then subscribes to per-user views for real-time updates
 - **HTTP Reducer Calls**: Invokes backend functions (login, create_room, etc.)
 - **Client Cache**: Maps for `user`, `player`, `room`, `room_member`, `activity`, `room_activity`, `activity_participant`, etc.
 - **Identity Management**: Stores/retrieves identity token from localStorage
@@ -343,11 +344,11 @@ When `dev_mode = true` in `config.toml`:
 ## Connection Flow
 
 1. On page load, `init()` establishes WebSocket connection to SpacetimeDB
-2. Client subscribes to relevant tables (`user`, `player`, `room`, etc.)
+2. Client starts a session and subscribes to its views: its own data and that of people in its rooms
 3. Identity token is retrieved from localStorage or generated fresh
 4. UI updates reactively as subscription data arrives
 5. User actions trigger HTTP reducer calls, which update the database
-6. WebSocket pushes changes back to all subscribed clients
+6. WebSocket pushes changes back to the clients allowed to see them
 
 ## Future Features
 

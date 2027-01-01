@@ -51,6 +51,8 @@ const state = {
     pendingRoomCode: null,
     pendingRoomName: null,
     invitationToken: null,
+    // Set when the connection drops while in a room
+    lostConnection: false,
     // Room activity state
     currentRoomActivity: null,
     completedActivityId: null,
@@ -314,79 +316,17 @@ function updateDebugActivities() {
     }).join('');
 }
 
-function updateUnlockedActivitiesUI(allActivities, newActivities) {
-    const container = elements.lobbyActivities;
-    if (!container) return;
-    
-    // Filter to current player's activities
-    const playerId = state.player?.id;
-    const playerActivities = playerId 
-        ? allActivities.filter(a => a.playerId === playerId)
-        : [];
-    
-    // Update count
-    if (elements.activitiesCount) {
-        elements.activitiesCount.textContent = playerActivities.length;
-    }
-    
-    // Show/hide new activities toast
-    const playerNewActivities = playerId
-        ? newActivities.filter(a => a.playerId === playerId)
-        : [];
-    
-    if (playerNewActivities.length > 0 && elements.newActivitiesToast) {
+/**
+ * Tell the player about their own new activities. The lobby list is separate:
+ * it only shows what the whole room can do.
+ */
+function updateNewActivitiesToast(newActivities) {
+    const count = newActivities.filter(a => a.playerId === state.player?.id).length;
+    if (count > 0 && elements.newActivitiesToast) {
         elements.newActivitiesToast.classList.remove('hidden');
         elements.newActivitiesToast.querySelector('.new-activities-toast__text').textContent = 
-            `${playerNewActivities.length} new ${playerNewActivities.length === 1 ? 'activity' : 'activities'} unlocked!`;
+            `${count} new ${count === 1 ? 'activity' : 'activities'} unlocked!`;
     }
-    
-    if (playerActivities.length === 0) {
-        container.innerHTML = '<p class="lobby__empty">No activities available yet. Complete activities to earn XP and unlock more!</p>';
-        return;
-    }
-    
-    // Group by category
-    const byCategory = {};
-    for (const activity of playerActivities) {
-        const cat = activity.categoryName || 'Unknown';
-        if (!byCategory[cat]) byCategory[cat] = [];
-        byCategory[cat].push(activity);
-    }
-    
-    container.innerHTML = Object.entries(byCategory).map(([category, activities]) => `
-        <div class="activity-category">
-            <h4 class="activity-category__name">${escapeHtml(category)}</h4>
-            <div class="activity-category__list">
-                ${activities.map(activity => {
-                    const isNew = activity.isNew ? 'activity-card--new' : '';
-                    const kindClass = activity.kind === 'Skill' ? 'activity-card--skill' : '';
-                    return `
-                        <div class="activity-card ${isNew} ${kindClass}" data-activity-id="${activity.activityId}">
-                            <div class="activity-card__header">
-                                <span class="activity-card__name">${escapeHtml(activity.activityName)}</span>
-                                <span class="activity-card__kind">${activity.kind}</span>
-                            </div>
-                            <p class="activity-card__desc">${escapeHtml(activity.activityDescription)}</p>
-                            <div class="activity-card__footer">
-                                <span class="activity-card__xp">+${activity.xpReward} XP</span>
-                                ${activity.isNew ? '<span class="activity-card__badge">NEW</span>' : ''}
-                            </div>
-                        </div>
-                    `;
-                }).join('')}
-            </div>
-        </div>
-    `).join('');
-    
-    // Add click handlers to activity cards
-    container.querySelectorAll('.activity-card').forEach(card => {
-        card.addEventListener('click', () => {
-            const activityId = parseInt(card.dataset.activityId);
-            if (activityId) {
-                handleSelectActivity(activityId);
-            }
-        });
-    });
 }
 
 /**
@@ -469,13 +409,6 @@ async function dismissNewActivities() {
     if (elements.newActivitiesToast) {
         elements.newActivitiesToast.classList.add('hidden');
     }
-    
-    // Remove "new" badges from activity cards
-    document.querySelectorAll('.activity-card--new').forEach(card => {
-        card.classList.remove('activity-card--new');
-        const badge = card.querySelector('.activity-card__badge');
-        if (badge) badge.remove();
-    });
 }
 
 // =============================================================================
@@ -674,14 +607,16 @@ async function handleCompleteActivity() {
         return;
     }
     
-    // Store completed activity ID for rating
-    state.completedActivityId = state.currentRoomActivity?.activityId;
-    
-    // Show completion UI
-    updateActivityActionButtons('Completed');
-    
-    // Reset rating stars
+    // The room activity update shows the completion view to everyone who took part
+}
+
+/**
+ * Show a finished activity, with XP earned and rating stars.
+ */
+function showCompletedActivity(roomActivity) {
+    state.completedActivityId = roomActivity.activityId;
     resetRatingStars();
+    showActivityDetail(roomActivity.activity, roomActivity);
 }
 
 async function handleCancelActivity() {
@@ -754,7 +689,7 @@ function handleBackToLobby() {
     showStep('lobby');
     
     // Refresh activities list
-    renderUnlockedActivities();
+    refreshRoomActivities();
 }
 
 async function handleNotWanted() {
@@ -783,7 +718,7 @@ async function handleNotWanted() {
     showStep('lobby');
     
     // Refresh activities list (the marked activity should no longer appear)
-    renderUnlockedActivities();
+    refreshRoomActivities();
 }
 
 function setButtonLoading(button, loading) {
@@ -842,6 +777,24 @@ async function loadPlayers() {
     }
 }
 
+function renderCurrentPlayer() {
+    if (!elements.currentPlayer || !state.player) return;
+    elements.currentPlayer.innerHTML = `Playing as: <strong>${escapeHtml(state.player.username)}</strong> <span class="player-xp">(${state.player.xp} XP)</span>`;
+}
+
+/**
+ * Pick up changes to our own players, such as XP earned.
+ */
+function refreshOwnPlayers() {
+    if (!state.user) return;
+    state.players = client.getPlayersFromCache();
+    const player = state.players.find(p => p.id === state.player?.id);
+    if (player) {
+        state.player = player;
+        renderCurrentPlayer();
+    }
+}
+
 async function selectPlayer(playerId) {
     const player = state.players.find(p => p.id === playerId);
     if (!player) return;
@@ -849,15 +802,15 @@ async function selectPlayer(playerId) {
     state.player = player;
     localStorage.setItem(CONFIG.storage.playerId, playerId);
     
-    if (elements.currentPlayer) {
-        elements.currentPlayer.innerHTML = `Playing as: <strong>${player.username}</strong> <span class="player-xp">(${player.xp} XP)</span>`;
-    }
+    renderCurrentPlayer();
     
     // Update UI
     updatePreferencesMenuVisibility();
     updateDebugActivities();
     
-    showStep('room');
+    // Arrived through a shared link: go straight to choosing a role
+    const sharedJoin = state.pendingAction === 'join' && state.pendingRoomCode;
+    showStep(sharedJoin ? 'role' : 'room');
 }
 
 // =============================================================================
@@ -906,30 +859,20 @@ async function showLobby() {
     updateShareRoomMenuVisibility();
     showStep('lobby');
     
-    // Load room-compatible activities (intersection of all members' unlocked activities)
-    if (state.currentRoom?.id) {
-        state.roomAvailableActivities = client.getRoomAvailableActivities(state.currentRoom.id);
-        renderRoomAvailableActivities();
-    } else {
-        // Fallback to individual player activities if no room
-        await renderUnlockedActivities();
-    }
+    refreshRoomActivities();
+    
+    // Joined, or rejoined, while the room is in the middle of something
+    const underway = client.getRoomActivity(state.currentRoom?.id);
+    if (underway) showActivityDetail(underway.activity, underway);
 }
 
-async function renderUnlockedActivities() {
-    if (!state.player?.id) return;
-    
-    // First try the cache
-    let activities = client.getUnlockedActivities(state.player.id);
-    
-    // If cache is empty, query directly (handles race condition after room join)
-    if (activities.length === 0) {
-        console.log('[App] Cache empty, querying unlocked activities directly');
-        activities = await client.queryUnlockedActivities(state.player.id);
-    }
-    
-    const newActivities = activities.filter(a => a.isNew);
-    updateUnlockedActivitiesUI(activities, newActivities);
+/**
+ * Redraw the lobby list: activities available to everyone in the room.
+ */
+function refreshRoomActivities() {
+    if (!state.currentRoom?.id) return;
+    state.roomAvailableActivities = client.getRoomAvailableActivities(state.currentRoom.id);
+    renderRoomAvailableActivities();
 }
 
 // =============================================================================
@@ -957,7 +900,7 @@ async function handleLogin(e) {
         return;
     }
     
-    state.user = { username };
+    state.user = client.getCurrentUser();
     localStorage.setItem(CONFIG.storage.username, username);
     
     if (elements.currentUser) elements.currentUser.textContent = `Welcome, ${username}`;
@@ -992,7 +935,7 @@ async function handleRegister() {
         return;
     }
     
-    state.user = { username };
+    state.user = client.getCurrentUser();
     localStorage.setItem(CONFIG.storage.username, username);
     
     if (elements.currentUser) elements.currentUser.textContent = `Welcome, ${username}`;
@@ -1126,40 +1069,13 @@ async function handleRoleSelect(e) {
     setButtonLoading(card, false);
     
     if (!result?.ok) {
-        // Check if player is already in this room - if so, just reload the room
-        if (result?.error?.includes('Already in this room')) {
-            console.log('[App] Player already in room, reloading...');
-            
-            // Get room info and members
-            let roomCode = state.pendingRoomCode;
-            if (state.pendingAction === 'invitation') {
-                // For invitations, we need to get the room code differently
-                // Try to get from the result or query
-                roomCode = result?.roomCode;
-            }
-            
-            if (roomCode) {
-                const reloadResult = await client.getRoomByCode(roomCode);
-                if (reloadResult?.room) {
-                    state.currentRoom = reloadResult.room;
-                    state.currentRole = role;
-                    state.roomMembers = reloadResult.members || [];
-                    
-                    if (state.player?.id) {
-                        await client.initializeUnlockedActivities(state.player.id);
-                    }
-                    
-                    showPlayerJoinNotification('Rejoined room', 'joined');
-                    showLobby();
-                    return;
-                }
-            }
-        }
-        
         showError(elements.roleError, result?.error || 'Failed to proceed');
         return;
     }
     
+    state.pendingAction = null;
+    state.pendingRoomCode = null;
+    state.lostConnection = false;
     state.currentRoom = result.room;
     state.currentRole = role;
     state.roomMembers = result.members || [];
@@ -1175,13 +1091,16 @@ async function handleRoleSelect(e) {
 async function handleLeaveRoom() {
     if (!state.currentRoom || !state.player) return;
     
-    const result = await client.leaveRoom(state.player.id, state.currentRoom.id);
+    // Clear the room first, so our own departure isn't reported as a removal
+    const room = state.currentRoom;
+    state.currentRoom = null;
+    const result = await client.leaveRoom(state.player.id, room.id);
     if (!result.ok) {
         console.error('Failed to leave room:', result.error);
+        state.currentRoom = room;
         return;
     }
     
-    state.currentRoom = null;
     state.currentRole = null;
     state.roomMembers = [];
     updateShareRoomMenuVisibility();
@@ -1220,12 +1139,10 @@ async function handleCreateInvitation() {
         return;
     }
     
-    // The invitation will appear in the table; we need to query for it
-    // For now, show a success message
     if (elements.inviteResult) {
         elements.inviteResult.classList.remove('hidden');
         if (elements.inviteTokenDisplay) {
-            elements.inviteTokenDisplay.value = 'Check room_invitation table';
+            elements.inviteTokenDisplay.value = result.token;
         }
     }
 }
@@ -1234,13 +1151,16 @@ async function handleCloseRoom() {
     if (!state.currentRoom || !state.player) return;
     if (!confirm('Close this room? All players will be removed.')) return;
     
-    const result = await client.closeRoom(state.player.id, state.currentRoom.id);
+    // Clear the room first, so our own departure isn't reported as a removal
+    const room = state.currentRoom;
+    state.currentRoom = null;
+    const result = await client.closeRoom(state.player.id, room.id);
     if (!result.ok) {
         alert('Failed to close room: ' + result.error);
+        state.currentRoom = room;
         return;
     }
     
-    state.currentRoom = null;
     state.currentRole = null;
     state.roomMembers = [];
     showStep('room');
@@ -1284,6 +1204,15 @@ async function init() {
         state.invitationToken = invitationToken;
         if (elements.invitationTokenInput) elements.invitationTokenInput.value = invitationToken;
     }
+    elements.invitationSection?.classList.remove('hidden');
+    
+    // Check for a room code in URL (from the share link or QR code)
+    const joinCode = urlParams.get('join')?.trim().toUpperCase();
+    if (joinCode && /^[A-Z0-9]{5}$/.test(joinCode)) {
+        state.pendingAction = 'join';
+        state.pendingRoomCode = joinCode;
+        if (elements.roomCodeInput) elements.roomCodeInput.value = joinCode;
+    }
     
     try {
         // Connect to SpacetimeDB
@@ -1295,6 +1224,7 @@ async function init() {
         
         client.onDisconnect = () => {
             state.connected = false;
+            state.lostConnection = Boolean(state.currentRoom);
             updateConnectionStatus(false, 'Disconnected');
         };
         
@@ -1307,8 +1237,23 @@ async function init() {
             updateDebugActivities();
         };
         
+        // This account signed in on another browser
+        client.onSignedOut = () => {
+            state.user = null;
+            state.player = null;
+            state.players = [];
+            state.currentRoom = null;
+            state.currentRole = null;
+            state.currentRoomActivity = null;
+            state.roomMembers = [];
+            updatePreferencesMenuVisibility();
+            updateShareRoomMenuVisibility();
+            showStep('login');
+            showError(elements.loginError, 'You have been signed out of this browser');
+        };
+        
         client.onRoomMembersUpdate = (allMembers) => {
-            console.log('[App] Room members update:', allMembers.length, 'total members');
+            refreshOwnPlayers();
             
             // Filter to current room only
             if (state.currentRoom?.id) {
@@ -1324,26 +1269,33 @@ async function init() {
                 
                 // Check if current player was removed from the room
                 if (state.player?.id && currentIds.has(state.player.id) && !newIds.has(state.player.id)) {
-                    console.log('[App] Current player was removed from room!');
+                    const { code } = state.currentRoom;
                     state.currentRoom = null;
                     state.currentRole = null;
+                    state.currentRoomActivity = null;
                     state.roomMembers = [];
+                    updateShareRoomMenuVisibility();
                     showStep('room');
-                    showPlayerJoinNotification('You have been removed from the room', 'left');
+                    if (state.lostConnection) {
+                        // Dropping out gives up the seat, so offer the way back in
+                        if (elements.roomCodeInput) elements.roomCodeInput.value = code;
+                        showPlayerJoinNotification('Connection lost. Use the room code to rejoin', 'left');
+                    } else {
+                        showPlayerJoinNotification('You are no longer in the room', 'left');
+                    }
+                    state.lostConnection = false;
                     return;
                 }
                 
+                // Ownership passes on when the owner leaves
+                state.currentRoom = client.cache.room.get(state.currentRoom.id) || state.currentRoom;
+                elements.ownerControls?.classList.toggle('hidden', state.currentRoom.ownerId !== state.player?.id);
+                
                 if (joined.length > 0 || left.length > 0) {
-                    console.log('[App] Room membership changed!', 
-                        'Joined:', joined.map(m => m.username).join(', ') || 'none',
-                        'Left:', left.map(m => m.username).join(', ') || 'none');
-                    
                     state.roomMembers = roomMembers;
+                    renderRoomMembers();
                     
-                    // Update UI if we're in the lobby
                     if (state.currentStep === 'lobby') {
-                        renderRoomMembers();
-                        
                         // Show notifications for joins/leaves
                         for (const member of joined) {
                             if (member.playerId !== state.player?.id) {
@@ -1362,7 +1314,6 @@ async function init() {
                     });
                     
                     if (rolesChanged) {
-                        console.log('[App] Player roles changed');
                         const changedMembers = roomMembers.filter(newMember => {
                             const oldMember = state.roomMembers.find(m => m.playerId === newMember.playerId);
                             return oldMember && oldMember.role !== newMember.role;
@@ -1377,22 +1328,25 @@ async function init() {
                                 showPlayerJoinNotification(`${member.username} changed role to ${member.role}`, 'role');
                             }
                         }
+                    } else {
+                        // XP may have changed
+                        state.roomMembers = roomMembers;
+                        renderRoomMembers();
                     }
                 }
             }
         };
         
-        client.onUnlockedActivitiesUpdate = ({ all, new: newActivities }) => {
-            console.log('[App] Unlocked activities update:', all.length, 'total,', newActivities.length, 'new');
-            updateUnlockedActivitiesUI(all, newActivities);
+        client.onUnlockedActivitiesUpdate = ({ new: newActivities }) => {
+            updateNewActivitiesToast(newActivities);
         };
         
         client.onRoomActivityUpdate = (activeActivities) => {
-            console.log('[App] Room activity update:', activeActivities);
-            
             // Find activity for current room
             if (state.currentRoom?.id) {
-                const roomActivity = activeActivities.find(ra => ra.roomId === state.currentRoom.id);
+                const inRoom = activeActivities.filter(ra => ra.roomId === state.currentRoom.id);
+                const roomActivity = inRoom.find(ra => ra.status !== 'Completed');
+                const finished = inRoom.find(ra => ra.status === 'Completed' && ra.id === state.currentRoomActivity?.id);
                 
                 if (roomActivity) {
                     // Store the current room activity
@@ -1401,6 +1355,11 @@ async function init() {
                     // If we're in the lobby or already viewing activity, show/update detail
                     if (state.currentStep === 'lobby' || state.currentStep === 'activity') {
                         showActivityDetail(roomActivity.activity, roomActivity);
+                    }
+                } else if (finished) {
+                    // Keep showing it, so participants can rate it
+                    if (state.currentStep === 'activity' && state.currentRoomActivity.status !== 'Completed') {
+                        showCompletedActivity(finished);
                     }
                 } else if (state.currentStep === 'activity' && state.currentRoomActivity) {
                     // Activity was cancelled by another player, return to lobby
@@ -1412,8 +1371,6 @@ async function init() {
         
         // Room available activities callback - called when room membership or preferences change
         client.onRoomAvailableActivitiesUpdate = (roomId, activities) => {
-            console.log(`[App] Room ${roomId} available activities:`, activities.length);
-            
             // Only update if this is for our current room
             if (state.currentRoom?.id === roomId) {
                 state.roomAvailableActivities = activities;
@@ -1431,6 +1388,11 @@ async function init() {
             // Categories are now available for the preferences modal
             // The preferences menu visibility is handled by updatePreferencesMenuVisibility()
         };
+        
+        // Give up the room seat as soon as the page is left. Browsers can keep an
+        // old page and its socket alive for a while in case of a Back click; if
+        // that happens, the client reconnects as after any lost connection.
+        window.addEventListener('pagehide', () => client.ws?.close());
         
         await client.connect();
         
