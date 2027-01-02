@@ -125,6 +125,14 @@
                 <button class="room-header__back" id="btn-back-player">← Change Player</button>
             </div>
             
+            <!-- Open rooms this user has been in -->
+            <section class="your-rooms hidden" id="your-rooms" aria-labelledby="your-rooms-title">
+                <h2 class="your-rooms__title" id="your-rooms-title">Your Rooms</h2>
+                <ul class="your-rooms__list" id="your-rooms-list"></ul>
+                <p class="your-rooms__error" id="your-rooms-error" role="alert"></p>
+                <div class="room-divider"><span>or</span></div>
+            </section>
+            
             <!-- Accept Invitation Section -->
             <div class="invitation-section hidden" id="invitation-section">
                 <form class="join-form" id="invitation-form">
@@ -226,6 +234,7 @@
             </div>
             
             <div class="login-form__error" id="role-error"></div>
+            <button type="button" class="btn-secondary" id="btn-back-role">← Back</button>
         </section>
         
         <!-- Tells a parent which children say they are done -->
