@@ -20,6 +20,7 @@ const SOURCES = {
     my_player_activity: 'player_activity',
     my_unlocked_activity: 'player_unlocked_activity',
     my_room_invitation: 'room_invitation',
+    my_open_room: 'open_room',
     visible_player: 'player',
     visible_player_category_preference: 'player_category_preference',
     visible_not_wanted_activity: 'player_not_wanted_activity',
@@ -67,6 +68,7 @@ export class SpacetimeDBClient {
         this.onRoomTimerUpdate = null;
         this.onRoomDiceUpdate = null;
         this.onDoneClaimsUpdate = null;
+        this.onOpenRoomsUpdate = null;
         this.onRoomAvailableActivitiesUpdate = null;  // Called when room-compatible activities change
         this.onPreferencesUpdate = null;
         this.onCategoriesLoaded = null;
@@ -490,6 +492,9 @@ export class SpacetimeDBClient {
         if (any('done_claim', 'room_activity', 'activity_participant') && this.onDoneClaimsUpdate) {
             this.onDoneClaimsUpdate();
         }
+        if (any('open_room') && this.onOpenRoomsUpdate) {
+            this.onOpenRoomsUpdate();
+        }
         if (any('room_timer') && this.onRoomTimerUpdate) {
             this.onRoomTimerUpdate();
         }
@@ -634,6 +639,8 @@ export class SpacetimeDBClient {
                     return { id: `${row.room_id}:${row.activity_id}`, roomId: row.room_id, activityId: row.activity_id };
                 case 'room':
                     return { id: row.id, code: row.code, name: row.name, ownerId: row.owner_id, isOpen: row.is_open, createdAt: unwrap(row.created_at) };
+                case 'open_room':
+                    return { id: row.id, code: row.code, name: row.name, people: row.people, role: row.role?.some ? this.parseRole(row.role.some) : null, visitedAt: unwrap(row.visited_at) };
                 case 'room_member':
                     return { id: row.id, roomId: row.room_id, playerId: row.player_id, role: this.parseRole(row.role), joinedAt: unwrap(row.joined_at) };
                 case 'room_invitation':
@@ -685,6 +692,10 @@ export class SpacetimeDBClient {
                 return { id: `${row[0]}:${row[1]}`, roomId: unwrap(row[0]), activityId: unwrap(row[1]) };
             case 'room':
                 return { id: unwrap(row[0]), code: unwrap(row[1]), name: unwrap(row[2]), ownerId: unwrap(row[3]), isOpen: unwrap(row[4]), createdAt: unwrap(row[5]) };
+            case 'open_room': {
+                const role = unwrap(row[4]);
+                return { id: unwrap(row[0]), code: unwrap(row[1]), name: unwrap(row[2]), people: unwrap(row[3]), role: role && this.parseRole(role), visitedAt: unwrap(row[5]) };
+            }
             case 'room_member':
                 return { id: unwrap(row[0]), roomId: unwrap(row[1]), playerId: unwrap(row[2]), role: this.parseRole(row[3]), joinedAt: unwrap(row[4]) };
             case 'room_invitation':
@@ -1205,6 +1216,12 @@ export class SpacetimeDBClient {
             return { ok: false, error: 'Joined, but the room did not load. Please try again.' };
         }
         return { ok: true, room, members: this.getRoomMembersFromCache(room.id) };
+    }
+    
+    /** The open rooms this user has been in: those with people first, then the latest visited. */
+    getOpenRooms() {
+        return [...this.cache.open_room.values()]
+            .sort((a, b) => (b.people > 0) - (a.people > 0) || b.visitedAt - a.visitedAt);
     }
     
     /**

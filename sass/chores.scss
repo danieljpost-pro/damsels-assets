@@ -1994,6 +1994,75 @@ body.light-mode {
 }
 
 // =============================================================================
+// Your Rooms (open rooms to go back to)
+// =============================================================================
+
+.your-rooms__title {
+    margin-bottom: 0.75rem;
+    font-family: $font-display;
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: $color-text;
+}
+
+.your-rooms__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    list-style: none;
+}
+
+.your-rooms__room {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 1rem;
+    background-color: $color-surface;
+    border: 2px solid $color-border;
+    border-radius: $radius-lg;
+    text-align: left;
+}
+
+.your-rooms__room--busy {
+    border-color: $color-success;
+}
+
+.your-rooms__about {
+    flex: 1 1 12rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.your-rooms__name {
+    margin-right: 0.5rem;
+    font-weight: 600;
+    color: $color-text;
+}
+
+.your-rooms__code {
+    font-family: $font-mono;
+    font-size: 0.95rem;
+    color: $color-text-muted;
+}
+
+.your-rooms__people {
+    display: block;
+    margin-top: 0.25rem;
+    font-size: 0.95rem;
+    color: $color-text-muted;
+}
+
+.your-rooms__error:not(:empty) {
+    margin-top: 0.75rem;
+    color: $color-error;
+}
+
+#btn-back-role {
+    width: 100%;
+}
+
+// =============================================================================
 // Player Notifications (Join/Leave/Role Changes)
 // =============================================================================
 

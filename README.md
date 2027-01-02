@@ -91,6 +91,8 @@ The application guides users through a multi-step authentication and room-joinin
 - **Login**: Authenticates existing user account
 - **Register**: Creates new user account with password
 - Identity token stored in localStorage for session persistence
+- A refresh keeps people signed in and continues as the same player. In a new tab
+  the password is needed again, as others may use the same device
 
 #### Step 2: Player Selection (`#step-player`)
 - Displays all player identities belonging to the authenticated user
@@ -99,6 +101,9 @@ The application guides users through a multi-step authentication and room-joinin
 - Users can create new player identities
 
 #### Step 3: Room Selection (`#step-room`)
+- **Your Rooms**: Up to five open rooms this user has been in, with the number of
+  people there now. Rooms with people come first, then the latest visited. One tap
+  goes back in with the last role, or "Other role" leads to the choice
 - **Create Room**: Opens room creation form with optional name
 - **Join Room**: Enter a 5-character room code (e.g., `ABCD1`)
 - **Accept Invitation**: Use an invitation token from a room owner
@@ -121,7 +126,8 @@ The application guides users through a multi-step authentication and room-joinin
   - Updates automatically when members join/leave or change preferences
 - **"Choose For Me" Button**: Random weighted activity selection (dice roll animation)
 - **Owner Controls**: Create invitations, close room
-- **Leaving**: Closing or reloading the page gives up your seat; rejoin with the room code
+- **Leaving**: Closing or reloading the page, or losing the connection, gives up your
+  seat. "Your Rooms" leads back in
 - **New Activities Toast**: Notifies when new activities are unlocked
 
 #### Hamburger Menu
@@ -224,6 +230,7 @@ damsels-assets/
 │       ├── app.js               # Main application logic
 │       ├── spacetimedb-client.js # SpacetimeDB WebSocket/HTTP client
 │       ├── done.js              # "I'm done!" and the parent's notice
+│       ├── rooms.js             # "Your Rooms", the way back into a room
 │       ├── timer.js             # The room's countdown
 │       ├── video.js             # Turns a video link into a player
 │       └── admin/               # Admin page, one file per section

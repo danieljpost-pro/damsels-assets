@@ -7,6 +7,7 @@
 
 import { SpacetimeDBClient } from './spacetimedb-client.js';
 import { createDoneCheck } from './done.js';
+import { createRoomList } from './rooms.js';
 import { createRoomTimer } from './timer.js';
 import { createVideoEmbed } from './video.js';
 
@@ -27,6 +28,8 @@ const CONFIG = {
     storage: {
         username: `${module}_username`,
         playerId: `${module}_player_id`,
+        // In sessionStorage: who to continue as after a refresh
+        signedIn: `${module}_signed_in`,
     },
 };
 
@@ -112,6 +115,7 @@ const elements = {
     currentRoomCode: document.getElementById('current-room-code'),
     roleCards: document.querySelectorAll('.role-card:not(.role-card--dev)'),
     roleError: document.getElementById('role-error'),
+    btnBackRole: document.getElementById('btn-back-role'),
     
     // Lobby
     lobbyRoomName: document.getElementById('lobby-room-name'),
@@ -220,6 +224,19 @@ const doneCheck = createDoneCheck({
     claim: activityId => client.claimDone(state.player.id, activityId),
     reject: (activityId, childId) => client.rejectDone(state.player.id, activityId, childId),
 });
+const roomList = createRoomList({
+    getRooms: () => client.getOpenRooms(),
+    rejoin: async room => {
+        const result = await client.joinRoom(state.player.id, room.code, room.role);
+        if (result.ok) await enterRoom(result, room.role);
+        return result;
+    },
+    chooseRole: room => {
+        state.pendingAction = 'join';
+        state.pendingRoomCode = room.code;
+        showStep('role');
+    },
+});
 
 // =============================================================================
 // UI Helpers
@@ -272,8 +289,47 @@ function showStep(stepName) {
         card.classList.toggle('hidden', card.dataset.role === 'Parent' && !client.isParentAccount());
     });
     drawParentControls();
+    noteSignIn();
 }
 window.showStep = showStep;
+
+/**
+ * Note who is signed in, for `resumeSignIn`. The note goes when the tab is
+ * closed. Then the password is needed again, as others may use this device.
+ */
+function noteSignIn() {
+    const { user, player } = state;
+    if (user) {
+        sessionStorage.setItem(CONFIG.storage.signedIn, JSON.stringify({ user: user.id, player: player?.id }));
+    } else {
+        sessionStorage.removeItem(CONFIG.storage.signedIn);
+    }
+}
+
+/** After a refresh, continue as the same user and player. */
+async function resumeSignIn() {
+    const note = JSON.parse(sessionStorage.getItem(CONFIG.storage.signedIn));
+    if (state.user || !note) return;
+    
+    const user = client.getCurrentUser();
+    if (user?.id === note.user) {
+        await continueAs(user.username);
+        selectPlayer(note.player);
+    }
+    elements.loginForm?.classList.remove('hidden');
+}
+
+/** Go on as the user that this browser is signed in as. */
+async function continueAs(username) {
+    state.user = client.getCurrentUser();
+    localStorage.setItem(CONFIG.storage.username, username);
+    
+    if (elements.currentUser) elements.currentUser.textContent = `Welcome, ${username}`;
+    updatePreferencesMenuVisibility();
+    
+    await loadPlayers();
+    showStep('player');
+}
 
 function showError(element, message) {
     if (!element) return;
@@ -974,14 +1030,7 @@ async function handleLogin(e) {
         return;
     }
     
-    state.user = client.getCurrentUser();
-    localStorage.setItem(CONFIG.storage.username, username);
-    
-    if (elements.currentUser) elements.currentUser.textContent = `Welcome, ${username}`;
-    updatePreferencesMenuVisibility();
-    
-    await loadPlayers();
-    showStep('player');
+    await continueAs(username);
 }
 
 async function handleRegister() {
@@ -1009,14 +1058,7 @@ async function handleRegister() {
         return;
     }
     
-    state.user = client.getCurrentUser();
-    localStorage.setItem(CONFIG.storage.username, username);
-    
-    if (elements.currentUser) elements.currentUser.textContent = `Welcome, ${username}`;
-    updatePreferencesMenuVisibility();
-    
-    await loadPlayers();
-    showStep('player');
+    await continueAs(username);
 }
 
 async function handleLogout() {
@@ -1147,12 +1189,18 @@ async function handleRoleSelect(e) {
         return;
     }
     
+    await enterRoom(result, role);
+}
+
+/** Show the room in which this player just got a seat. */
+async function enterRoom({ room, members }, role) {
     state.pendingAction = null;
     state.pendingRoomCode = null;
     state.lostConnection = false;
-    state.currentRoom = result.room;
+    state.currentRoom = room;
     state.currentRole = role;
-    state.roomMembers = result.members || [];
+    state.roomMembers = members || [];
+    forgetLink();
     
     // Initialize unlocked activities for this player
     if (state.player?.id) {
@@ -1160,6 +1208,21 @@ async function handleRoleSelect(e) {
     }
     
     showLobby();
+}
+
+/** Forget the room or invitation in the page's address, or a refresh would lead back to it. */
+function forgetLink() {
+    state.invitationToken = null;
+    if (elements.invitationTokenInput) elements.invitationTokenInput.value = '';
+    history.replaceState(null, '', window.location.pathname);
+}
+
+function handleBackFromRole() {
+    state.pendingAction = null;
+    state.pendingRoomCode = null;
+    forgetLink();
+    clearError(elements.roleError);
+    showStep('room');
 }
 
 async function handleLeaveRoom() {
@@ -1275,6 +1338,9 @@ async function init() {
     
     updateConnectionStatus(false, 'Connecting...');
     
+    // After a refresh, show the form only if it turns out to be needed
+    elements.loginForm?.classList.toggle('hidden', sessionStorage.getItem(CONFIG.storage.signedIn) !== null);
+    
     // Check for invitation in URL
     const urlParams = new URLSearchParams(window.location.search);
     const invitationToken = urlParams.get('invitation') || urlParams.get('invite') || urlParams.get('token');
@@ -1298,6 +1364,7 @@ async function init() {
             state.connected = true;
             state.identity = client.identity;
             updateConnectionStatus(true, 'Connected');
+            resumeSignIn();
         };
         
         client.onDisconnect = () => {
@@ -1357,7 +1424,7 @@ async function init() {
                     if (state.lostConnection) {
                         // Dropping out gives up the seat, so offer the way back in
                         if (elements.roomCodeInput) elements.roomCodeInput.value = code;
-                        showPlayerJoinNotification('Connection lost. Use the room code to rejoin', 'left');
+                        showPlayerJoinNotification('Connection lost. Tap your room to go back in', 'left');
                     } else {
                         showPlayerJoinNotification('You are no longer in the room', 'left');
                     }
@@ -1416,6 +1483,7 @@ async function init() {
             }
         };
         
+        client.onOpenRoomsUpdate = () => roomList.draw();
         client.onRoomTimerUpdate = () => roomTimer.draw();
         client.onRoomDiceUpdate = drawDice;
         client.onDoneClaimsUpdate = () => doneCheck.draw();
@@ -1488,6 +1556,7 @@ async function init() {
     } catch (error) {
         console.error('Failed to connect:', error);
         updateConnectionStatus(false, 'Connection failed');
+        elements.loginForm?.classList.remove('hidden');
     }
 }
 
@@ -1519,6 +1588,7 @@ function setupEventListeners() {
     elements.roleCards?.forEach(card => {
         card.addEventListener('click', handleRoleSelect);
     });
+    elements.btnBackRole?.addEventListener('click', handleBackFromRole);
     
     // Lobby
     elements.btnShareCode?.addEventListener('click', copyRoomCode);
