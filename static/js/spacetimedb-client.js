@@ -28,6 +28,7 @@ const SOURCES = {
     visible_room_activity: 'room_activity',
     visible_room_timer: 'room_timer',
     visible_room_without_dice: 'room_without_dice',
+    visible_done_claim: 'done_claim',
     visible_activity_participant: 'activity_participant',
     room_available_activity: 'room_available_activity',
 };
@@ -65,6 +66,7 @@ export class SpacetimeDBClient {
         this.onRoomActivityUpdate = null;
         this.onRoomTimerUpdate = null;
         this.onRoomDiceUpdate = null;
+        this.onDoneClaimsUpdate = null;
         this.onRoomAvailableActivitiesUpdate = null;  // Called when room-compatible activities change
         this.onPreferencesUpdate = null;
         this.onCategoriesLoaded = null;
@@ -485,6 +487,9 @@ export class SpacetimeDBClient {
         if (any('room_without_dice') && this.onRoomDiceUpdate) {
             this.onRoomDiceUpdate();
         }
+        if (any('done_claim', 'room_activity', 'activity_participant') && this.onDoneClaimsUpdate) {
+            this.onDoneClaimsUpdate();
+        }
         if (any('room_timer') && this.onRoomTimerUpdate) {
             this.onRoomTimerUpdate();
         }
@@ -543,6 +548,7 @@ export class SpacetimeDBClient {
                         const player = this.cache.player.get(ap.playerId);
                         participants.push({
                             ...ap,
+                            done: this.cache.done_claim.has(ap.id),
                             username: player?.username || 'Unknown',
                         });
                     }
@@ -620,6 +626,8 @@ export class SpacetimeDBClient {
                     return { id: row.user_id };
                 case 'room_without_dice':
                     return { id: row.room_id };
+                case 'done_claim':
+                    return { id: row.participant_id };
                 case 'room_timer':
                     return { id: row.room_id, startedAt: unwrap(row.started_at), endsAt: unwrap(row.ends_at) };
                 case 'room_available_activity':
@@ -669,6 +677,7 @@ export class SpacetimeDBClient {
                 return { id: unwrap(row[0]), username: unwrap(row[1]), xp: unwrap(row[2]), createdAt: unwrap(row[3]), isMine: unwrap(row[4]) };
             case 'parent_account':
             case 'room_without_dice':
+            case 'done_claim':
                 return { id: unwrap(row[0]) };
             case 'room_timer':
                 return { id: unwrap(row[0]), startedAt: unwrap(row[1]), endsAt: unwrap(row[2]) };
@@ -1305,13 +1314,23 @@ export class SpacetimeDBClient {
         return { total, left };
     }
     
-    /** Whether "Choose For Me" works in this room. */
+    /** Whether children can use "Choose For Me" in this room. */
     isDiceOn(roomId) {
         return !this.cache.room_without_dice.has(roomId);
     }
     
     async setRoomDice(playerId, roomId, enabled) {
         return await this.callReducer('set_room_dice', [playerId, roomId, enabled]);
+    }
+    
+    /** Tell the parents in the room that this player is done. */
+    async claimDone(playerId, roomActivityId) {
+        return await this.callReducer('claim_done', [playerId, roomActivityId]);
+    }
+    
+    /** As a parent, send a child back to finish the activity. */
+    async rejectDone(playerId, roomActivityId, childId) {
+        return await this.callReducer('reject_done', [playerId, roomActivityId, childId]);
     }
     
     async setRoomTimer(playerId, roomId, seconds) {
@@ -1358,6 +1377,7 @@ export class SpacetimeDBClient {
                         const player = this.cache.player.get(ap.playerId);
                         participants.push({
                             ...ap,
+                            done: this.cache.done_claim.has(ap.id),
                             username: player?.username || 'Unknown',
                         });
                     }

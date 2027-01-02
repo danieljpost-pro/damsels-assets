@@ -42,6 +42,10 @@ default_theme = ""
 # Words on the page
 window_title = "Damsels - Enter the Realm"
 tagline = "Enter Our Realm."
+people_label = "Players in Room"
+# What newly unlocked activities are called
+unlocked_one = "activity"
+unlocked_many = "activities"
 create_room_icon = "⚔"
 # Explains the 18+ mark in the preferences
 adult_note = true
