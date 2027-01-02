@@ -228,6 +228,9 @@
             <div class="login-form__error" id="role-error"></div>
         </section>
         
+        <!-- Tells a parent which children say they are done -->
+        <section class="done-claims hidden" id="done-claims" role="status" aria-label="Ready to check"></section>
+        
         <!-- Countdown that a parent set, shown in the lobby and during activities -->
         <section class="room-timer hidden" id="room-timer" aria-label="Timer">
             <span class="room-timer__clock" id="room-timer-clock" role="timer"></span>
@@ -260,7 +263,7 @@
                 </div>
                 
                 <div class="lobby__info">
-                    <span class="lobby__label">Players in Room</span>
+                    <span class="lobby__label">{{ config.extra.people_label }}</span>
                 </div>
                 
                 <div class="lobby__players" id="lobby-players">
@@ -286,9 +289,9 @@
                     </label>
                     
                     <!-- New Activities Toast -->
-                    <div class="new-activities-toast hidden" id="new-activities-toast">
+                    <div class="new-activities-toast hidden" id="new-activities-toast" data-one="{{ config.extra.unlocked_one }}" data-many="{{ config.extra.unlocked_many }}" data-reward-one="{{ config.extra.unlocked_reward_one | default(value=config.extra.unlocked_one) }}" data-reward-many="{{ config.extra.unlocked_reward_many | default(value=config.extra.unlocked_many) }}">
                         <span class="new-activities-toast__icon">✨</span>
-                        <span class="new-activities-toast__text">New activities unlocked!</span>
+                        <span class="new-activities-toast__text"></span>
                         <button class="new-activities-toast__dismiss" id="btn-dismiss-new">×</button>
                     </div>
                     
@@ -391,7 +394,10 @@
                     <button class="activity-detail__btn activity-detail__btn--success" id="btn-complete-activity">
                         ✅ Completed This Activity
                     </button>
-                    <p class="activity-detail__ask-parent hidden" id="ask-parent">🦉 All done? Ask a parent to check this.</p>
+                    <div class="im-done hidden" id="im-done">
+                        <p class="im-done__text" id="im-done-text" role="status"></p>
+                        <button class="activity-detail__btn activity-detail__btn--success" id="btn-im-done">🙌 I'm done!</button>
+                    </div>
                     <button class="activity-detail__btn activity-detail__btn--danger" id="btn-cancel-activity">
                         ✕ Cancel
                     </button>
@@ -418,7 +424,7 @@
                         </div>
                     </div>
                     <button class="activity-detail__btn activity-detail__btn--primary" id="btn-back-to-lobby">
-                        ← Back to Lobby
+                        ← Back to the Room
                     </button>
                 </div>
             </div>

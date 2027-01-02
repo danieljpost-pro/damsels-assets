@@ -42,6 +42,12 @@ default_theme = "light"
 # Words on the page
 window_title = "Let's Do Chores"
 tagline = "Let's Do Chores"
+people_label = "People at Home"
+# What newly unlocked activities are called, and those that need XP
+unlocked_one = "chore"
+unlocked_many = "chores"
+unlocked_reward_one = "reward"
+unlocked_reward_many = "rewards"
 create_room_icon = "🏠"
 # Explains the 18+ mark in the preferences
 adult_note = false

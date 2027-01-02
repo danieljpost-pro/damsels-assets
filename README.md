@@ -15,8 +15,8 @@ stylesheet.
 | Development | `zola serve` | `zola --config config.chores.toml serve --port 1112` |
 | Build | `zola build` | `zola --config config.chores.toml build` |
 
-What only parents and children see (the timer, the dice switch, "Ask a parent to
-check this") is in the shared template and stays hidden in rooms without a parent.
+What only parents and children see (the timer, the dice switch, "I'm done!") is in the
+shared template and stays hidden in rooms without a parent.
 
 ## UI Flow Overview
 
@@ -157,7 +157,7 @@ Available in the top-right corner on all screens:
 - **Completion State**:
   - Celebration animation and XP earned display
   - ⭐ **Rating Stars**: 1-5 star rating (influences future "Choose For Me" selections)
-  - ← **Back to Lobby**: Returns to activity list
+  - ← **Back to {room name}**: Returns to activity list
 
 ## Architecture
 
@@ -223,6 +223,7 @@ damsels-assets/
 │   └── js/
 │       ├── app.js               # Main application logic
 │       ├── spacetimedb-client.js # SpacetimeDB WebSocket/HTTP client
+│       ├── done.js              # "I'm done!" and the parent's notice
 │       ├── timer.js             # The room's countdown
 │       ├── video.js             # Turns a video link into a player
 │       └── admin/               # Admin page, one file per section

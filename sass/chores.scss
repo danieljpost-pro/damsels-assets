@@ -2557,16 +2557,52 @@ input:focus-visible {
     white-space: pre-line;
 }
 
-.activity-detail__ask-parent {
+.im-done.hidden,
+.im-done .hidden,
+.done-claims.hidden {
+    display: none;
+}
+
+.im-done__text:not(:empty),
+.done-claims__item {
     padding: 1rem;
     border-radius: $radius;
     background: #fff1c2;
     font-size: 1.15rem;
     font-weight: 700;
     color: $color-text;
+}
 
-    &.hidden {
-        display: none;
+.im-done__text:not(:empty) + button {
+    margin-top: 0.75rem;
+}
+
+.im-done button {
+    width: 100%;
+}
+
+// Stays in sight while the parent scrolls through the activity
+.done-claims {
+    position: sticky;
+    top: 0.5rem;
+    z-index: 5;
+    margin-bottom: 1rem;
+}
+
+.done-claims__item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    border: 3px solid $sun;
+    text-align: left;
+
+    & + & {
+        margin-top: 0.5rem;
+    }
+
+    button {
+        flex-shrink: 0;
     }
 }
 
